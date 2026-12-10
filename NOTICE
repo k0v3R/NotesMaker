@@ -1,0 +1,55 @@
+Cep Notes
+Copyright (c) 2026 k0v3R (https://github.com/k0v3R)
+Repository: https://github.com/k0v3R/CepNotes
+
+This repository contains original code (MIT — see LICENSE) and the following
+third-party components, which remain under their own terms.
+
+------------------------------------------------------------------------------
+1. CSInterface.js
+------------------------------------------------------------------------------
+File:     com.cepnotes/js/CSInterface.js
+Copyright 2020 Adobe Systems Incorporated. All Rights Reserved.
+Source:   https://github.com/Adobe-CEP/CEP-Resources
+Version:  CSInterface v12.0.0, included unmodified.
+
+Adobe's notice in the file states:
+
+    Adobe permits you to use, modify, and distribute this file in accordance
+    with the terms of the Adobe license agreement accompanying it. If you
+    have received this file from a source other than Adobe, then your use,
+    modification, or distribution of it requires the prior written permission
+    of Adobe.
+
+This project does not relicense Adobe's file under the MIT license. It is
+vendored as-is, with the Adobe header preserved, from the official
+Adobe-CEP/CEP-Resources repository, which is the distribution channel Adobe
+documents for CEP extension developers. If you redistribute Cep Notes,
+keep the file and its header intact.
+
+------------------------------------------------------------------------------
+2. Feather icons (two inline SVG paths)
+------------------------------------------------------------------------------
+Used in:  com.cepnotes/js/main.js — start-page row actions (close ×, star ★)
+Copyright 2013-2023 Cole Bemis
+License:  MIT — https://github.com/feathericons/feather/blob/main/LICENSE
+Source:   https://feathericons.com/
+
+The two icon paths are reproduced from the Feather set (x, star) and remain
+under the Feather MIT license. The rest of the toolbar glyphs are original
+to this project.
+
+------------------------------------------------------------------------------
+3. Adobe ZXPSignCmd (build-time download, not distributed here)
+------------------------------------------------------------------------------
+scripts/build-zxp.ps1 downloads ZXPSignCmd from Adobe-CEP/CEP-Resources on
+the first run. The tool is not committed to this repository and is not
+redistributed by it.
+
+------------------------------------------------------------------------------
+Trademarks
+------------------------------------------------------------------------------
+Adobe, Premiere Pro, Chrome and Chromium are trademarks of their respective
+owners. Cep Notes is not affiliated with, endorsed by, or sponsored by
+Adobe Inc. The file-type icons used in the panel are original approximations,
+not Adobe brand artwork.

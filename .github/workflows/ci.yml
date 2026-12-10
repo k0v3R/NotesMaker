@@ -1,0 +1,89 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  static:
+    name: Static checks
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+
+      - name: Panel JS parses
+        run: node --check com.cepnotes/js/main.js
+
+      - name: Panel JS keeps the ES2017 baseline (no ?. / ??)
+        run: |
+          if grep -nE '\?\.' com.cepnotes/js/main.js; then
+            echo "::error::optional chaining (?.) is not supported on Chromium 76"
+            exit 1
+          fi
+          if grep -nE '\?\?' com.cepnotes/js/main.js; then
+            echo "::error::nullish coalescing (??) is not supported on Chromium 76"
+            exit 1
+          fi
+
+      - name: Manifests are well-formed XML
+        run: |
+          python3 - <<'PY'
+          import xml.etree.ElementTree as ET
+          for p in ("com.cepnotes/CSXS/manifest.xml", "com.cepnotes/.debug"):
+              ET.parse(p)
+              print("ok:", p)
+          PY
+
+      - name: Versions are consistent
+        run: |
+          python3 - <<'PY'
+          import re, pathlib
+          manifest = pathlib.Path("com.cepnotes/CSXS/manifest.xml").read_text(encoding="utf-8")
+          build = pathlib.Path("scripts/build-zxp.ps1").read_text(encoding="utf-8")
+          changelog = pathlib.Path("CHANGELOG.md").read_text(encoding="utf-8")
+          m = re.search(r'ExtensionBundleVersion="([^"]+)"', manifest)
+          assert m, "no bundle version in manifest"
+          v = m.group(1)
+          assert f'Extension Id="com.cepnotes.panel" Version="{v}"' in manifest, "extension version mismatch"
+          assert f"$Version = '{v}'" in build, "build-zxp.ps1 version mismatch"
+          assert f"## [{v}]" in changelog or "## [Unreleased]" in changelog, "version missing from changelog"
+          index_html = pathlib.Path("com.cepnotes/index.html").read_text(encoding="utf-8")
+          readme = pathlib.Path("README.md").read_text(encoding="utf-8")
+          spec = pathlib.Path("docs/SPEC.md").read_text(encoding="utf-8")
+          assert f"?v={v.replace('.', '')}" in index_html, "index.html cache-buster ?v= mismatch"
+          assert f"version-{v}-" in readme, "README version badge mismatch"
+          assert f"Version: {v}" in spec, "SPEC version mismatch"
+          print("versions ok:", v)
+          PY
+
+      - name: README images exist
+        run: |
+          python3 - <<'PY'
+          import pathlib, re
+          root = pathlib.Path(".")
+          text = (root / "README.md").read_text(encoding="utf-8")
+          imgs = re.findall(r'!\[[^\]]*\]\(([^)]+)\)', text)
+          imgs += re.findall(r'<img[^>]+src="([^"]+)"', text)
+          assert imgs, "no images in README"
+          for rel in imgs:
+              if rel.startswith("http://") or rel.startswith("https://"):
+                  continue
+              p = root / rel
+              assert p.is_file(), f"missing image: {rel}"
+              print("ok:", rel, p.stat().st_size)
+          PY
+
+      - name: Adobe CSInterface.js is unmodified
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          text = Path("com.cepnotes/js/CSInterface.js").read_text(encoding="utf-8", errors="replace")
+          assert "ADOBE SYSTEMS INCORPORATED" in text, "Adobe header missing"
+          assert "CSInterface - v12.0.0" in text, "unexpected CSInterface version"
+          print("CSInterface.js header intact")
+          PY

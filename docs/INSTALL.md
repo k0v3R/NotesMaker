@@ -1,0 +1,143 @@
+# Installation & Packaging — Cep Notes
+
+## 1. Requirements
+
+- Windows 10/11
+- Adobe Premiere Pro 2020 (14.4) or newer (CEP 10–12)
+- PowerShell 5.1 (built into Windows; no admin rights needed)
+- For ZXP signing only: Adobe `ZXPSignCmd` — downloaded automatically on the
+  first build (see §4)
+
+## 2. Quick install (recommended for personal use)
+
+Run from the repository root:
+
+```powershell
+powershell -ExecutionPolicy Bypass -File scripts\install.ps1
+```
+
+What it does:
+
+1. Replaces `%APPDATA%\Adobe\CEP\extensions\com.cepnotes` with a fresh copy
+   of the extension (`CSXS/`, `index.html`, `css/`, `js/`, `.debug`) — the
+   folder is named after the extension ID, per CEP convention; a previous
+   copy is removed first, so no stale files linger.
+2. Sets `PlayerDebugMode = "1"` (string) under
+   `HKEY_CURRENT_USER\Software\Adobe\CSXS.9` … `CSXS.14`, which allows
+   unsigned extensions to load.
+
+Then **restart Premiere Pro** and open the panel:
+**Window → Extensions → Cep Notes**.
+
+To re-install after pulling changes, just run the script again — it
+overwrites. To remove the panel:
+
+```powershell
+powershell -ExecutionPolicy Bypass -File scripts\uninstall.ps1
+```
+
+(removes the copied folder; leaves `PlayerDebugMode` registry values alone
+because other personal extensions may rely on them, and never touches your
+text files — manual removal shown in §3.2).
+
+## 3. Manual steps (reference)
+
+### 3.1 Copy the extension
+
+Any of these locations works; the per-user one needs no admin rights:
+
+```
+%APPDATA%\Adobe\CEP\extensions\com.cepnotes\    (per-user, recommended)
+C:\Program Files (x86)\Common Files\Adobe\CEP\extensions\com.cepnotes\   (all users)
+```
+
+Copy `CSXS/`, `index.html`, `css/`, `js/`, `.debug` from `com.cepnotes/`
+into that folder (if a ZXP was built in this tree, skip the `META-INF/` and
+`mimetype` leftovers the signer writes into the source folder).
+
+### 3.2 Enable debug mode (unsigned extensions)
+
+`regedit` → for each version your Premiere uses:
+
+```
+HKEY_CURRENT_USER\Software\Adobe\CSXS.10   (PPRO 14.4 / 2020)
+HKEY_CURRENT_USER\Software\Adobe\CSXS.11   (PPRO 15.x / 2021–22)
+HKEY_CURRENT_USER\Software\Adobe\CSXS.12   (PPRO 23+ / current)
+```
+
+New → **String Value** → name `PlayerDebugMode`, value `1`.
+macOS equivalent (for reference):
+`defaults write com.adobe.CSXS.12 PlayerDebugMode 1`.
+
+Which CSXS version matches your Premiere: check `%APPDATA%\Adobe\CEP\` logs
+(`CEP*-PPRO.log`) or simply set all of them — it is harmless.
+
+## 4. ZXP packaging (distribution without debug mode)
+
+A `.zxp` is a signed ZIP that installs via the Extensions system, so target
+machines do **not** need `PlayerDebugMode`.
+
+### 4.1 Build
+
+```powershell
+powershell -ExecutionPolicy Bypass -File scripts\build-zxp.ps1
+```
+
+The script:
+
+1. Downloads Adobe `ZXPSignCmd` (4.1.103, win64) to `%TEMP%` on the first run.
+2. Creates a self-signed certificate once (`%TEMP%\cn-signing.p12`,
+   password `cepnotes-2026` by default — override with
+   `-CertPassword <pw>`).
+3. Signs a staging copy of `com.cepnotes/` (`.debug` excluded — the
+   remote-debug port mapping never ships) into `dist\CepNotes-<version>.zxp`
+   and verifies the signature with `-verify`; a signing or verification
+   failure fails the build.
+
+The default certificate password is a build convenience for a **personal
+self-signed** cert (it is in the public repository). Override it with
+`-CertPassword <pw>` if you do not want the default. A self-signed cert is
+not a user-data secret; it only signs the package.
+
+Note: the signer writes `mimetype` and `META-INF/` into the *source* folder
+while signing — they are git-ignored and excluded from installs. No `-tsa`
+timestamp is applied: ZXPSignCmd 4.1.103 aborts signing when the timestamp
+step fails, and a self-signed personal cert does not need one.
+
+### 4.2 Install the ZXP
+
+Options on a target machine:
+- **ExManCmd** (Adobe Extension Manager command line, bundled with CEP
+  development): `ExManCmd.exe /install dist\CepNotes-0.1.0.zxp`
+- Any third-party ZXP installer (e.g. Anastasiy's Extension Manager)
+- Manual: a `.zxp` is a ZIP — for personal debug installs §2 is simpler.
+
+### 4.3 A note on trust
+
+Self-signed certificates trigger an "unverified publisher" warning on other
+people's machines. For public distribution you would buy a code-signing
+certificate and re-run the same script — nothing else changes.
+
+## 5. Troubleshooting
+
+| Symptom | Fix |
+|---|---|
+| Panel not in Window → Extensions | Restart PPRO after install; check the folder was copied to the right `extensions\` dir; check `PlayerDebugMode` under the CSXS version your PPRO uses |
+| Panel shows blank/white | Open `http://localhost:8099` in Chrome (`.debug` port) and check the console |
+| Browse/Save-as native dialog does not appear | The panel falls back to a path-entry sheet — type the full path there; also verify in DevTools console that `window.cep_node` and `CSInterface` exist |
+| "File not found" for a file that exists | Use the full path with drive letter (bare names resolve to `%USERPROFILE%\Documents\CepNotes`); check the extension is in the plain-text allow-list |
+| Save fails with access denied | The folder/file is read-only or locked by another app; save-as to a writable path (`Documents\CepNotes` always works) |
+| Cyrillic text garbled | Legacy Windows-1251 should decode automatically — if not, the file is probably UTF-8 and the editor shows what is on disk; check the status tooltip in the doc bar |
+
+## 6. Debug mode
+
+`PlayerDebugMode` does two things, both standard for CEP development:
+allows **unsigned** extensions to load, and activates the `.debug` file so the
+panel can be inspected from a desktop Chrome via `http://localhost:8099`
+(DevTools work on the panel exactly as on a normal page). Port 8099 sits
+next to Docs Viewer's 8098 so both panels can be debugged side by side.
+
+Outside Premiere, the panel also runs in a plain browser
+(`com.cepnotes/index.html` via any static server): file access falls back
+to a localStorage demo filesystem seeded with sample notes — sufficient to
+exercise the entire UI (see [TESTING.md](TESTING.md)).

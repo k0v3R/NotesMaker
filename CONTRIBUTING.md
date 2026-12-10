@@ -1,0 +1,57 @@
+# Contributing — Cep Notes
+
+Pull requests are welcome. The panel is deliberately small: one HTML file,
+one CSS file, one JS file, no build step, no npm. Please keep it that way.
+
+## Development setup
+
+1. Clone the repository and install the extension for local debugging:
+
+   ```powershell
+   powershell -ExecutionPolicy Bypass -File scripts\install.ps1
+   ```
+
+2. Restart Premiere Pro, open **Window → Extensions → Cep Notes**.
+3. For UI-only iteration without Premiere, serve `com.cepnotes/` with any
+   static file server and open it in Chrome/Edge. File access falls back
+   to the localStorage demo filesystem (see
+   [ADR-0001](docs/adr/ADR-0001-filesystem-via-embedded-node.md)); native
+   dialogs and real-disk paths are Premiere-only.
+4. With Premiere running and the panel open, inspect it live at
+   `http://localhost:8099` (Chrome DevTools).
+
+To re-install after changes, run the install script again (it overwrites).
+
+## Conventions
+
+- **ES2017 baseline (Chromium 76):** no optional chaining (`?.`), no
+  nullish coalescing (`??`), no dependency on newer APIs without a
+  fallback. CI enforces the syntax part.
+- **No bundler, no dependencies.** If it needs a build step, it does not
+  belong in this panel.
+- Vanilla JS in a single IIFE (`com.cepnotes/js/main.js`), CSS custom
+  properties for theming (host skin for chrome, appearance vars for the
+  editor surface) — mirror the existing structure when adding UI.
+- Every path that enters the panel goes through `parseTextPath()`; every
+  stored entry through `normalizeFiles()`. Do not add side doors.
+- **Architectural changes need an ADR** in `docs/adr/` (next number,
+  `ADR-NNNN-short-title.md`, following the existing format) and a mention
+  in the same PR. Behavior changes belong in `docs/SPEC.md`; user-visible
+  changes in `CHANGELOG.md` under `[Unreleased]`.
+- Keep versions in sync when bumping: `com.cepnotes/CSXS/manifest.xml`
+  (bundle + extension), `scripts/build-zxp.ps1` (`$Version`),
+  `com.cepnotes/index.html` cache-busters (`?v=XYZ`), the README version
+  badge, `docs/SPEC.md`, and `CHANGELOG.md`. CI checks all of these.
+
+## Testing
+
+- Run through [docs/TESTING.md](docs/TESTING.md) — §7 in a dev browser,
+  §0–§6 inside Premiere (the host-dialog and real-filesystem paths can
+  only be verified there).
+- `node --check com.cepnotes/js/main.js` must pass; the XML files must be
+  well-formed; `scripts\build-zxp.ps1` must produce a verifiable `.zxp`.
+
+## Security
+
+See [SECURITY.md](SECURITY.md) — please do not open a public issue for
+vulnerabilities.

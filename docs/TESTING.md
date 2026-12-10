@@ -1,0 +1,159 @@
+# Testing Checklist — Cep Notes
+
+The panel runs inside Premiere, so final verification is manual (§0–§6 are
+Premiere-only; §7 is the dev-browser pass that needs no host). Check off in
+order; §1–§4 are the core.
+
+## 0. Install
+
+- [ ] `scripts\install.ps1` finishes without errors; files exist under
+      `%APPDATA%\Adobe\CEP\extensions\com.cepnotes\` (`CSXS\manifest.xml`,
+      `index.html`, `js\`, `css\`, `.debug`)
+- [ ] After restarting Premiere Pro: **Window → Extensions → Cep Notes**
+      opens the panel; the start page shows the hint and an empty
+      "No files yet." list
+- [ ] Visual: the start page does **not** cover the toolbars — the path row
+      (new · input · Open · browse) stays on top and the **bottom bar is
+      hidden** on the start page; with a file open the doc bar (icon + name
+      + dirty dot + Ln/Col + ×) replaces the path row and the bottom bar
+      (new · open · save · save-as · external · font size · Wrap · Aa)
+      appears below the editor
+
+## 1. Open paths (R1)
+
+- [ ] **Browse** (`Ctrl+O`) shows the Windows file dialog; picking a `.txt`
+      opens it, showing the file name in the doc bar
+- [ ] **Drag-and-drop** a text file onto the panel → it opens (if CEF does
+      not expose `file.path`, the notice explains the alternatives instead
+      of failing silently)
+- [ ] Paste a full path on the start page, press **Enter** → opens; a path
+      wrapped in quotes also works
+- [ ] A bare name (`notes.txt`) opens/saves inside
+      `%USERPROFILE%\Documents\CepNotes`
+- [ ] The **×** at the right edge of the path input appears when the input
+      has text, clears it and keeps the focus; it stays hidden while empty
+- [ ] Open a **`.srt`**, a **`.md`** and an extension-less file → all open,
+      each with its colored icon
+
+## 2. Rejection & encoding guards (R1, §4)
+
+- [ ] Open a `.mp4`/`.docx` path → inline notice *Only plain-text files…*,
+      nothing loads
+- [ ] Open a `.txt` whose content is binary (NUL bytes) → *looks like
+      binary data* notice
+- [ ] Open a folder path → *That path is a folder, not a file*
+- [ ] Open a missing path → *File not found: …*; a file already being
+      edited stays open and untouched
+- [ ] Open a > 4 MB text file → refused with its size in the notice
+- [ ] Open a **Windows-1251** `.txt`/`.srt` with Cyrillic → text reads
+      correctly (no `ÏÐ¸Ð²ÐµÑ‚` garbage); the Ln/Col tooltip says
+      Windows-1251
+
+## 3. Editing, dirty state, saving (R2–R4)
+
+- [ ] Type in the editor → blue dot appears next to the name, **Save**
+      highlights and enables, Ln/Col tracks the caret
+- [ ] `Ctrl+S` writes the file (check on disk): same path/name, correct
+      content, *Saved \<name\>* notice, dot clears
+- [ ] A **CRLF** file (e.g. Notepad-saved `.txt`/`.srt`) stays CRLF after
+      save; an **LF** file (`.md` from a Unix tool) stays LF
+- [ ] A **UTF-8 BOM** file keeps its BOM after save; a **UTF-16LE** file
+      opens and re-saves as UTF-16LE
+- [ ] The Windows-1251 file from §2 re-saves as **UTF-8** and the notice
+      says so; the status tooltip no longer claims Windows-1251
+- [ ] **Save as…** (`Ctrl+Shift+S`) shows the Windows save dialog; saving
+      to `Documents\CepNotes\sub\deep.txt` creates the folders
+- [ ] Save-as onto an **existing other file** asks Overwrite/Cancel;
+      Cancel keeps both files intact; Save as onto the file's own path
+      never prompts
+- [ ] A read-only target → sticky *Could not save* notice; buffer stays
+      dirty (dot remains)
+
+## 4. New notes & the dirty guard (R2, R3)
+
+- [ ] **New** (`Ctrl+N`) from the start page opens an untitled buffer;
+      first `Ctrl+S` goes through Save as (`Untitled.txt` suggested)
+- [ ] Dirty buffer + **×** → *"has unsaved changes"* sheet (Save / Discard
+      / Cancel); **Cancel** and backdrop-click and **Escape** all keep the
+      buffer; **Discard** returns to the start page
+- [ ] Dirty buffer + **Save** in the sheet (untitled) → Save-as dialog;
+      **cancelling that dialog abandons the switch** — the dirty untitled
+      buffer is still open afterwards
+- [ ] Dirty buffer + open another file (row click / browse) → same sheet;
+      Discard switches, Save saves first, then switches
+- [ ] `Tab` in the editor inserts a tab at the caret (focus does not leave
+      the editor)
+
+## 5. Start page: recents & pins (R5)
+
+- [ ] **×** in the doc bar returns to the start page; the list shows the
+      files opened so far — **names, dimmed full paths, no truncated
+      buttons**; the full path is in each row's tooltip
+- [ ] Open 12+ files → unpinned entries hold at 10 (oldest dropped)
+- [ ] Start page: text cannot be selected and **right-click does nothing**;
+      the path input still has the normal paste menu
+- [ ] Layout: empty list shows a **centred** *No files yet.*; with few
+      files the hint sits **vertically centred** below the list, with many
+      it is pushed below (≈10 px gap, page scrolls)
+- [ ] Hover a row → **×** and **★** fade in (Feather icons), the name does
+      not shift; click **★** twice → pins (filled star) and unpins
+- [ ] Click the row's **×** → the entry disappears from the list and from
+      localStorage; **the file on disk is untouched**
+- [ ] **Pin** two entries → they stay on top across more opens; a
+      **divider line** separates the pinned block (absent when nothing is
+      pinned)
+- [ ] Pins and recents survive panel reopen and Premiere restart
+
+## 6. Appearance, wrap, resume (R6, N1, N4)
+
+- [ ] Bottom bar order: **new · open · save · save-as · external** at the
+      left edge, the **font group exactly at the panel's center line**,
+      **Wrap · Aa** at the right
+- [ ] The **Aa** popover switches Light / Sepia / Dark and **Sans / Serif /
+      Mono** live; **line spacing** steps 1–3 by 0.25 (buttons disable at
+      the ends), the value resets to 1.5 — instant, whole-text
+- [ ] Font size: `A−`/`A+` step 10–32 px, label shows the real size,
+      clicking it resets to 12; `Ctrl` `=`/`−`/`0` do the same
+- [ ] The popover closes on **any click outside it** (chrome and editor)
+      and on Escape
+- [ ] **Wrap** toggles: on = lines wrap inside the panel; off = long lines
+      scroll horizontally; the choice persists
+- [ ] Long file → the editor scrollbar is thin and **square**; in Light
+      theme the thumb darkens to stay visible
+- [ ] Close Premiere with a file open → reopen → the same file resumes;
+      close it with **×** first → the start page resumes instead
+- [ ] **External** button opens the file in its default Windows app
+      (Notepad for `.txt`); disabled for untitled notes
+- [ ] Appearance and wrap settings survive panel reopen
+
+## 7. Dev-browser pass (no Premiere)
+
+Serve `com.cepnotes/` over any static server and open it in Chrome/Edge:
+
+- [ ] No console errors on load; the demo hint line is visible; three
+      seeded files are listed (first one pinned, divider below it)
+- [ ] Clicking a row opens the demo file (real disk untouched); editing +
+      `Ctrl+S` persists into the demo storage and clears the dirty dot
+- [ ] Browse/Save-as fall back to the path-entry sheet (no native dialogs)
+- [ ] Everything in §3–§6 that does not need the host works against the
+      demo filesystem; paths shown are the `C:\Users\Demo\…` demo ones
+- [ ] Clearing site data restores the three seeded files on next load
+
+## 8. Developer checks
+
+- [ ] With PPRO running and the panel open, open `http://localhost:8099` in
+      desktop Chrome → the panel appears in the inspect list → **no console
+      errors** on load, open, save, save-as, appearance changes
+- [ ] In DevTools console: `window.cep_node` exists and
+      `cep_node.require('fs')` works (Premiere's embedded Node 12/14/17);
+      no bare global `require` is used by the panel
+- [ ] `scripts\build-zxp.ps1` produces `dist\CepNotes-0.1.0.zxp`, passes the
+      script's `-verify` check, and unpacks as a valid ZIP with the same
+      files (and **no** `.debug`)
+
+## 9. Matrix note
+
+The panel targets PPRO 14.4–current (CEP 10–12). If you have several
+Premiere versions available, repeat §1 and §3 on the oldest (2020) and the
+newest: the ExtendScript dialog and embedded-Node behaviors are the parts
+most likely to differ.

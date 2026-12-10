@@ -1,0 +1,70 @@
+# ADR-0001: Filesystem access through Premiere's embedded Node, with validated paths and dialog fallbacks
+
+Status: accepted (0.1.0) · Supersedes: none
+
+## Context
+
+A CEP panel has no file API of its own. The realistic ways to touch the
+user's files from inside Premiere Pro are:
+
+1. **Premiere's embedded Node runtime** (`--enable-nodejs`): real `fs`,
+   available in every targeted host (CEP 10 ships Node 12, CEP 12 Node 17).
+   Exposed to the panel as `window.cep_node` in a *separate context* —
+   the panel must call `cep_node.require('fs')`, never a bare global
+   `require` (that would need `--mixed-context`, which also weakens the
+   isolation the separate context exists for).
+2. **ExtendScript** (`File.openDialog` / `File.saveDialog` via
+   `CSInterface.evalScript`): gives native Windows dialogs with no extra
+   flags, but its availability/result shape varies by host version and it
+   cannot be exercised outside Premiere at all.
+3. **Hand-rolled everything**: ask the user to type paths into the panel
+   and do the rest with Node. Reliable everywhere, worst UX.
+
+File identity also matters: a notepad must never silently open a binary
+`.docx` by mistake or, worse, overwrite it on save. And the panel should
+remain developable/testable in a plain browser, where neither (1) nor (2)
+exists.
+
+## Decision
+
+- **All disk I/O goes through one small callback interface**
+  (`readText/writeText/exists/ensureParentDir/reveal/defaultDir`) with two
+  implementations selected at startup: the Node backend when `cep_node`
+  answers, a localStorage demo backend otherwise. The demo backend exists
+  only so the whole UI can be exercised in a dev browser; inside Premiere
+  it is unreachable.
+- **Native dialogs first, path sheet as fallback.** Open/Save-as try the
+  ExtendScript host dialog; cancelled = silent no-op, unavailable/errored
+  = a panel-internal path-entry sheet with sensible prefilled defaults.
+  The two-step protocol (`''` vs `null`) keeps "user said no" distinct
+  from "the host could not".
+- **Drag-and-drop** uses `file.path` when CEF provides it and otherwise
+  explains itself instead of failing silently.
+- **Every path funnels through one validator** before any byte is read:
+  slash normalization, relative paths resolved against the notes folder
+  (`%USERPROFILE%\Documents\CepNotes`), quote/control-character rejection,
+  and a plain-text extension allow-list (plus extension-less files).
+  Stored recents are re-validated through the same function on every
+  read. A 4 MB size cap and a folder check happen at `stat` time, before
+  `readFile`; decoded NUL bytes refuse the file as binary.
+- `--enable-nodejs` is the **only** CEF flag in the manifest: there is no
+  remote content, so no iframe/cookie workarounds are needed, and no
+  `--mixed-context` — Node stays in its separate context.
+
+## Consequences
+
+- Inside Premiere the panel behaves like a real notepad: native dialogs,
+  recursive folder creation on save, open-in-default-app via
+  `cmd /c start` (single-argument safe because quotes are rejected by the
+  validator).
+- Host quirks degrade gracefully: a broken/missing ExtendScript dialog
+  becomes a path sheet, never a dead button.
+- The same UI is fully testable in Edge/Chrome against the demo backend
+  (open/edit/save/recents/appearance all work; only native dialogs and
+  real-disk paths are host-only) — which also means the panel can be
+  screenshot-verified without launching Premiere.
+- Cost: the demo backend is extra code that production never runs, and
+  Windows-shaped paths (`Documents\CepNotes`, `cmd /c start`) are baked
+  into the Node backend. Both are deliberate: developing blind inside
+  Premiere is worse, and the target platform is Windows-only anyway (see
+  ARCHITECTURE §7).

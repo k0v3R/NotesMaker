@@ -1,0 +1,212 @@
+# Functional Specification — Cep Notes
+
+Version: 0.1.0 · Status: implemented · Panel ID: `com.cepnotes.panel`
+
+## 1. Purpose
+
+A minimal CEP panel for Adobe Premiere Pro (Windows, PPRO 14.4+) that edits
+**plain-text files on disk** inside the application UI. The goal is *keeping
+scripts, shot notes, subtitle drafts and checklists next to the timeline —
+opened, edited and saved without leaving Premiere*. The panel is deliberately
+narrow: one file at a time, plain text only, explicit saving, no network.
+
+## 2. Requirements
+
+### 2.1 Must have
+| # | Requirement |
+|---|---|
+| R1 | Open a text file from disk: native browse dialog (`Ctrl+O`), drag-and-drop onto the panel, or a pasted full path on the start page |
+| R2 | Create a new untitled note in the panel (`Ctrl+N`) and save it to a chosen path |
+| R3 | Edit the open file in a text editor surface with an honest dirty state: unsaved changes are marked, and closing/opening/creating over them asks first (Save / Discard / Cancel) |
+| R4 | Save in place (`Ctrl+S`) preserving path, line endings (CRLF/LF), UTF-8 BOM and UTF-16LE encoding; Save as (`Ctrl+Shift+S`) to a new path, creating parent folders, confirming overwrites |
+| R5 | Start page listing recent files by name and path (last 10 unpinned, plus pins that never expire and always sort first) |
+| R6 | Editor appearance: background theme presets, font family, font size and line spacing — adjustable live and persisted ([ADR-0002](adr/ADR-0002-explicit-save-and-encoding.md)) |
+
+### 2.2 Also included (per product decision)
+| # | Requirement |
+|---|---|
+| N1 | Bottom control bar (editor open only): new · open · save · save-as · open-in-system-editor (left) · font size (panel-centered) · word wrap · appearance (Aa) (right) |
+| N2 | Uniform surface palette for chrome: toolbars and page share one host-matched background ([ADR-0001](adr/ADR-0001-filesystem-via-embedded-node.md)) |
+| N3 | Local debug install script + signed ZXP build script |
+| N4 | Caret position (`Ln/Col`) in the document bar; `Tab` inserts a tab; resume of the last open file on panel reopen |
+
+### 2.3 Out of scope
+- Rich/binary formats (.docx, .pdf, images) — plain text only, enforced by an extension allow-list and a binary-content check
+- Multiple simultaneously open files / tabs — switching goes through the start page
+- Find & replace, spell-checking, syntax highlighting — a notepad, not an IDE
+- Encoding conversion UI beyond the automatic Windows-1251 → UTF-8 re-save (with a notice)
+- Any network access — the panel itself performs **zero** network requests
+- Support for hosts other than Premiere Pro
+
+## 3. Functional behavior
+
+### 3.1 Opening files
+- **Browse** (`Ctrl+O`, folder button) asks the host for a file via
+  ExtendScript `File.openDialog` (through `CSInterface.evalScript`). If the
+  host dialog is unavailable or errors, a path-entry sheet appears instead.
+  Cancelling the native dialog is a silent no-op.
+- **Drag-and-drop** a file onto the panel uses `file.path` when CEF exposes
+  it; when it does not, a notice explains the path or browse alternatives.
+- **Path input** on the start page accepts a full Windows path (a value
+  wrapped in quotes is unwrapped; `/` is treated as `\`). A **bare file
+  name** or relative path resolves inside the default notes folder —
+  `%USERPROFILE%\Documents\CepNotes` in Premiere, the demo equivalent in a
+  dev browser. The **×** at the right edge of the input (visible while it
+  has text) clears it and refocuses it. Enter and **Open** submit.
+- Every path — from input, dialog, drop, or the stored recents — passes
+  through one validator (`parseTextPath`): unsupported characters and
+  folder-shaped inputs are rejected with an inline notice before any read.
+- Accepted extensions: `txt text md markdown log srt vtt cue ass csv tsv
+  json xml html htm ini cfg conf yaml yml` — and extension-less files.
+  Other extensions are rejected (*Only plain-text files…*); a file whose
+  decoded text contains NUL bytes is rejected as binary; folders and
+  files over **4 MB** are rejected with a specific notice.
+- A failed open never disturbs the currently edited file.
+
+### 3.2 Reading: encoding and line endings
+- Bytes are decoded as **UTF-16LE** (BOM), **UTF-8** (BOM honored), or —
+  when strict UTF-8 decoding fails — **Windows-1251** (legacy Russian
+  text/subtitle files). The detected encoding is shown in the caret
+  status tooltip when it is not plain UTF-8.
+- The editor works with LF-canonical text; the file's dominant line ending
+  style is detected (`CRLF` if any CRLF is present, else `LF`) and
+  restored on save, so a Windows `.srt` stays CRLF and a Unix `.md` stays LF.
+
+### 3.3 Editor surface
+- The editing area is a `<textarea>` over the whole viewport. **Tab**
+  inserts a tab character at the caret (selection is replaced); spellcheck
+  is off (the panel has no dictionary worth trusting for multilingual notes).
+- The document bar shows a type-colored file icon, the **file name**, a
+  blue dot while there are unsaved changes, **`Ln …, Col …`** caret
+  position (tooltip: total lines/characters and non-UTF-8 source encoding),
+  and **×** to close back to the start page.
+- **Word wrap** (bottom bar, on by default, persisted) switches between
+  wrapped lines and a horizontally scrolling long-line mode.
+- The bottom bar appears only while a file is open; the start page has no
+  controls strip.
+
+### 3.4 Saving
+- **Save** (`Ctrl+S`) writes the buffer to the file's path when it has one;
+  it is disabled while the buffer is clean. For an untitled note, Save goes
+  through Save as.
+- **Save as…** (`Ctrl+Shift+S`) asks the host via ExtendScript
+  `File.saveDialog` (`Untitled.txt` suggested for new notes) and falls back
+  to a path-entry sheet with the suggested full path prefilled. A missing
+  extension is added as `.txt`. Parent folders are created recursively.
+  Saving over an *existing different* file asks **Overwrite / Cancel**;
+  saving onto the file's own path never prompts.
+- Encodings round-trip: UTF-8 BOM and UTF-16LE are re-encoded faithfully;
+  a Windows-1251 source is re-saved as **UTF-8** (JavaScript cannot encode
+  Windows-1251) and the saved notice says so.
+- Every successful save confirms inline (*Saved \<name\>*), updates the
+  recents list and the resume pointer, and clears the dirty state.
+  Write errors (denied, disk full, missing folder) surface as a sticky
+  notice with the reason.
+- **No autosave.** The buffer lives in the panel only; see the dirty guard.
+
+### 3.5 Unsaved-changes guard
+- Closing (**×**), opening another file, and creating a new note while the
+  buffer is dirty open one confirmation sheet: *“\<name\>” has unsaved
+  changes. Save before \<closing/opening/creating\>?* with **Save**,
+  **Discard** and **Cancel**. Escape and backdrop click cancel.
+- Choosing **Save** for an untitled note chains into the Save as flow; if
+  the user cancels that dialog, the pending switch is abandoned and the
+  buffer stays open and dirty — nothing is silently dropped.
+
+### 3.6 Start page, recents and pins
+- The start page (shown when no file is open) has the row-1 path entry on
+  top and lists recent files below: type-colored icon + **file name** +
+  dimmed **full path** (the tooltip carries the whole path). Clicking a row
+  opens the file. Below the list: a short hint, vertically centred in the
+  leftover height (pushed below a long list, never overlapped). An empty
+  list shows a centred *No files yet.*
+- The start page is chrome: its text **cannot be selected** and
+  **right-click does nothing**; the path input keeps its normal menu.
+- Every opened/saved file is stored as `{ path, name, pinned, openedAt }`
+  (deduplicated by case-insensitive path) in localStorage under a
+  `cepnotes.`-prefixed key. Unpinned entries are capped at **10**;
+  **pinned** entries never expire and always sort first, separated from the
+  rest by a divider line. Row actions appear **on hover only** (space is
+  always reserved): **×** removes the entry from recents — the file on
+  disk is untouched — and **★** toggles the pin (filled accent when pinned).
+  Stored entries are re-validated through the same path parser on every
+  read, so a hand-edited store cannot smuggle a binary extension in.
+- **× / close** returns to the start page and clears the resume pointer.
+- On reopen the panel resumes the last opened file (if still in the store);
+  a file that meanwhile vanished leaves the panel on the start page with a
+  *File not found* notice, and its recents entry stays (remove it with ×).
+
+### 3.7 Editor appearance (Aa)
+- Mirrors the Docs Viewer reading appearance, applied to the editing
+  surface only (chrome keeps the host palette): **Theme** — Dark (default),
+  Light, Sepia fixed presets (background/foreground/scrollbar colors);
+  **Font** — Sans (default), Serif (Georgia), Mono (Consolas); **font
+  size** 10–32 px in 1 px steps (default 12, `A−/label/A+` centered in the
+  bottom bar, label resets, `Ctrl` `=`/`−`/`0`); **line spacing** 1–3 in
+  0.25 steps (default 1.5, `−`/value/`+` in the Aa popover, value resets).
+- The popover closes on any click outside it, on the modal sheets, and on
+  Escape. Settings persist under `cepnotes.appearance` and apply to every
+  file. The editor scrollbar follows the active theme (thin, square).
+
+### 3.8 Theming (chrome)
+- The panel follows the host appearance: on load (and live, on
+  `ThemeColorChanged`) it reads `CSInterface.getHostEnvironment().appSkinInfo`
+  and re-skins itself — **all chrome surfaces share one background** (the host
+  panel color), while text/dim tones derive from the skin's luminance.
+- Two chrome elements are **fixed dark**, independent of the theme: the
+  path/modal inputs (fill `#000000`, text `#d0d0d0`, outline `#303030`,
+  `#4b4b4b` on hover, 2 px accent ring on focus) and all separators
+  (`--border: #0e0e0e`).
+
+### 3.9 Open in the system editor
+- The external-link button opens the current file in its default Windows
+  application (`cmd /c start`), so a note can jump to Notepad/VS Code with
+  one click. Disabled for untitled notes (nothing on disk yet). Outside
+  Premiere it reports that this is host-only.
+
+### 3.10 Keyboard
+| Keys | Action |
+|---|---|
+| `Ctrl+N` | New note (dirty-guarded) |
+| `Ctrl+O` | Browse for a file |
+| `Ctrl+S` / `Ctrl+Shift+S` | Save / Save as… |
+| `Ctrl` `=` / `−` / `0` | Font size +1 / −1 / reset (editor open) |
+| `Tab` (in editor) | Insert tab at caret |
+| `Escape` | Close modal (cancels its pending action) or Aa popover |
+
+## 4. Error & edge behavior
+
+| Situation | Behavior |
+|---|---|
+| Non-text extension (`.mp4`, `.docx`, …) | Inline notice *Only plain-text files…*, nothing reads |
+| Binary content in a `.txt` | Notice *looks like binary data*, nothing opens |
+| File over 4 MB | Notice with the size; refused before reading |
+| Folder path | Notice *That path is a folder, not a file* |
+| Missing file | Notice *File not found: \<path\>*; edited file (if any) untouched |
+| Access denied / disk full on save | Sticky notice with the reason; buffer stays dirty |
+| Native dialog unavailable (dev browser / host quirk) | Path-entry sheet fallback with sensible defaults |
+| User cancels native Save/Open dialog | Silent no-op; a queued switch (after Save) is abandoned, buffer stays dirty |
+| Unsaved buffer + close/open/new | Save / Discard / Cancel sheet; Cancel keeps everything |
+| localStorage unavailable | Panel works; recents/appearance/wrap persistence silently disabled |
+| Windows-1251 file | Opens decoded; next save writes UTF-8 and the notice says so |
+| Panel too narrow | Toolbar icons stay; the path input shrinks; the 240 px minimum keeps the bottom-bar center group clear of the edge buttons |
+
+## 5. Target environment
+
+| Item | Value |
+|---|---|
+| Host | Premiere Pro (PPRO) `[14.4, 99.9]` (CEP 10–12) |
+| Manifest | CSXS version 5.0, `RequiredRuntime` CSXS 6.0 |
+| Engine | CEP's CEF: Chromium 76 (CEP 10) … Chromium 99 (CEP 12) + embedded Node 12–17 (`--enable-nodejs`) |
+| JS baseline | ES2017 — no optional chaining / nullish coalescing (Chromium < 80) |
+| OS | Windows 10/11 (PowerShell install/build scripts; Windows paths, `cmd /c start`) |
+
+## 6. Privacy
+
+The panel performs **no network activity at all** — no requests, no
+analytics, no accounts. Its only I/O is local: reading and writing the
+text files the user explicitly opens or saves, through Premiere's embedded
+Node runtime, plus its own CEP-profile localStorage state (recents, pins,
+appearance, wrap, resume pointer). Outside Premiere, the dev-browser
+fallback keeps demo files in localStorage instead of touching a disk.
+See [PRIVACY.md](PRIVACY.md).

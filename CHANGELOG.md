@@ -1,0 +1,45 @@
+# Changelog
+
+All notable changes to this project are documented in this file.
+The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
+and this project adheres to [Semantic Versioning](https://semver.org/).
+
+## [0.1.0] - 2026-12-10
+
+Initial release: a plain-text notepad panel for Adobe Premiere Pro, built
+on the Docs Viewer project's appearance model, recents/pins implementation
+and project layout.
+
+### Added
+- **Open text files** three ways: native browse dialog (`Ctrl+O`, host
+  ExtendScript dialog with a path-entry fallback), drag-and-drop onto the
+  panel, or a pasted full path on the start page (bare names resolve to
+  `%USERPROFILE%\Documents\CepNotes`). Plain-text extensions only
+  (`.txt .md .srt .vtt .cue .log .csv .json .xml` …, plus extension-less
+  files), 4 MB cap, folders and binary-looking content rejected with
+  specific notices
+- **Create & edit**: untitled notes (`Ctrl+N`), a textarea editor with
+  Tab-to-insert, caret position (`Ln/Col`), word-wrap toggle and a
+  Docs-Viewer-style `Aa` appearance popover (Dark/Light/Sepia themes,
+  Sans/Serif/Mono, font size 10–32 px, line spacing 1–3) — persisted
+- **Honest saving**: explicit `Ctrl+S` / Save-as (`Ctrl+Shift+S`) through
+  the embedded Node runtime; dirty-state dot; a Save/Discard/Cancel guard
+  when closing, opening or creating over unsaved changes (a cancelled
+  Save-as abandons the switch instead of dropping work); parent folders
+  created on save; overwrite confirmation
+- **Encoding/EOL fidelity**: line endings (CRLF/LF), UTF-8 BOM and
+  UTF-16LE preserved on save; Windows-1251 files decoded on open and
+  re-saved as UTF-8 with an explicit notice
+- **Start page with recents & pins**: last 10 unpinned files by recency,
+  pinned files never expire and sort first behind a divider, hover
+  × (remove from recents — file untouched) and ★ (pin) row actions,
+  resume of the last open file on panel reopen
+- **Host theming**: chrome follows the Premiere skin live
+  (`ThemeColorChanged`), uniform surfaces, fixed dark inputs/separators;
+  editor scrollbar thin and square, following the appearance theme
+- **Open in the system editor** button (`cmd /c start`) for the current file
+- **Zero network, zero dependencies**: no requests of any kind; pure
+  HTML/CSS/JS on CEP's Chromium + embedded Node. Outside Premiere a
+  localStorage demo filesystem exercises the whole UI in a dev browser
+- Install/uninstall PowerShell scripts (`PlayerDebugMode` CSXS 9–14) and a
+  ZXPSignCMD-based signed `.zxp` build, following the Docs Viewer layout
