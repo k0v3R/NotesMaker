@@ -1,0 +1,563 @@
+/*
+  Cep Notes panel styles.
+  Palette is driven by CSS custom properties and re-skinned at runtime by
+  js/main.js (applyHostTheme()) to match the host theme. Chrome surfaces
+  share ONE background (the host panel color); the editor area carries its
+  own appearance theme (Dark / Light / Sepia), set from js/main.js too.
+*/
+
+:root {
+  --bg:        #232323;   /* panel / chrome background                      */
+  --bg-toolbar:#232323;   /* toolbar strips — same as --bg (uniform surfaces) */
+  --bg-input:  #000000;   /* path / modal inputs: black inset               */
+  --fg:        #d0d0d0;   /* primary text / icon color                      */
+  --fg-dim:    #8f8f8f;   /* secondary text                                 */
+  --accent:    #2d8ceb;   /* focus / active highlights (Premiere blue)      */
+  --border:    #0e0e0e;   /* separators — fixed, NOT host-themed            */
+  --border-input:       #303030; /* input outline                           */
+  --border-input-hover: #4b4b4b; /* ... on hover                            */
+  --danger:    #e5804b;   /* notice / error text                            */
+  --overlay:        rgba(255, 255, 255, 0.08); /* button hover (host-themed) */
+  --overlay-soft:   rgba(255, 255, 255, 0.06); /* start-page row hover       */
+  --overlay-strong: rgba(255, 255, 255, 0.10); /* active toggle button       */
+  --thumb:          rgba(255, 255, 255, 0.18); /* panel scrollbar thumb      */
+  --thumb-hover:    rgba(255, 255, 255, 0.32); /* ... hovered                */
+  /* Editor appearance (set inline by js/main.js from the Aa settings) */
+  --ed-bg:     #1d1d1d;
+  --ed-fg:     #d0d0d0;
+  --ed-size:   12px;
+  --ed-line:   1.5;
+  --ed-font:   "Segoe UI", "Helvetica Neue", Arial, sans-serif;
+}
+
+* { box-sizing: border-box; }
+
+/* Utility: element fully hidden (toolbars swap via this class). */
+.hidden { display: none !important; }
+
+html, body {
+  height: 100%;
+  margin: 0;
+  padding: 0;
+  overflow: hidden;
+  background: var(--bg);
+  color: var(--fg);
+  font: 12px/1.4 "Segoe UI", "Helvetica Neue", Arial, sans-serif;
+}
+
+#app {
+  position: relative;      /* anchors the appearance popover */
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+}
+
+/* ---------------------------------------------------------------- toolbar */
+
+.toolbar {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 5px 6px;
+  background: var(--bg-toolbar);
+  border-bottom: 1px solid var(--border);
+}
+
+/* The controls bar sits at the BOTTOM of the panel: separator on top.
+   Left cluster (new · open · save · save-as · external) and right cluster
+   (Wrap · Aa) hug the edges; the font group is anchored to the CENTER of
+   the panel itself, not to the gap between the clusters. */
+#controls-row {
+  position: relative;
+  border-bottom: 0;
+  border-top: 1px solid var(--border);
+}
+
+.spacer { flex: 1; }
+
+/* The path input sits in a relative box so the × can live inside it, at the
+   right edge; the × appears only while the input has text. */
+#address-box {
+  position: relative;
+  display: flex;
+  flex: 1;
+  min-width: 60px;
+}
+
+#address, #path-input {
+  flex: 1;
+  width: 100%;
+  height: 24px;
+  padding: 0 24px 0 7px;   /* right side reserved for the × (address only) */
+  color: #d0d0d0;   /* fixed: inputs are always a dark inset */
+  background: var(--bg-input);
+  border: 1px solid var(--border-input);
+  border-radius: 3px;
+  outline: none;
+  user-select: text;
+}
+
+#path-input { padding: 0 7px; }
+
+#address:hover, #path-input:hover { border-color: var(--border-input-hover); }
+#address:focus, #path-input:focus { border: 2px solid var(--accent); }
+
+#btn-clear {
+  position: absolute;
+  right: 3px;
+  top: 50%;
+  transform: translateY(-50%);
+  width: 18px;
+  height: 18px;
+  color: var(--fg-dim);
+}
+
+#btn-clear svg { width: 10px; height: 10px; }
+
+#btn-clear:hover { color: var(--fg); }
+
+button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 26px;
+  height: 24px;
+  padding: 0;
+  color: var(--fg);
+  background: transparent;
+  border: 1px solid transparent;
+  border-radius: 3px;
+  font: inherit;
+  cursor: default;
+  user-select: none;
+}
+
+button:hover   { background: var(--overlay); }
+button:active  { background: var(--accent); color: #fff; }
+button:focus   { outline: none; border-color: var(--accent); }
+
+button svg { width: 15px; height: 15px; }
+
+button:disabled { opacity: 0.35; }
+button:disabled:hover { background: transparent; }
+
+#btn-go { width: auto; padding: 0 8px; }
+
+/* Save with unsaved changes: accent dot-icon state, like an active toggle. */
+#btn-save.dirty { color: var(--accent); background: var(--overlay-strong); }
+
+#btn-font-label {
+  width: auto;
+  min-width: 44px;
+  padding: 0 4px;
+  color: var(--fg-dim);
+  font-size: 11px;
+  letter-spacing: 0.02em;
+}
+
+/* Font-size group: absolutely centered at the panel's midline. */
+.ctrl-group {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  position: absolute;
+  left: 50%;
+  transform: translateX(-50%);
+}
+
+.glyph-btn { font-size: 12px; letter-spacing: -0.02em; }
+
+/* ----------------------------------------------------- editor controls bar */
+
+#btn-wrap {
+  width: auto;
+  padding: 0 7px;
+  font-size: 11px;
+}
+
+#btn-wrap.active {
+  color: #fff;
+  background: var(--accent);
+  border-color: var(--accent);
+}
+
+#btn-appearance {
+  width: auto;
+  padding: 0 5px;
+  font-weight: 600;
+  font-size: 12px;
+}
+
+#btn-appearance.active { background: var(--overlay-strong); }
+
+/* ------------------------------------------------------ appearance popover */
+
+#appearance-pop {
+  position: absolute;
+  right: 6px;
+  bottom: 40px;
+  z-index: 10;
+  min-width: 180px;
+  padding: 8px 10px 10px;
+  background: var(--bg-toolbar);
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.45);
+}
+
+.pop-label {
+  margin: 4px 0 5px;
+  color: var(--fg-dim);
+  font-size: 10px;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+}
+
+/* Each row is a 3-column grid with equal columns, so Theme swatches, the
+   Sans/Serif/Mono trio and the line-spacing − value + controls all fill
+   the popover width evenly — no leftover space on the right. */
+.pop-row {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 6px;
+  align-items: center;
+}
+
+.theme-swatch {
+  width: auto;
+  height: 24px;
+  padding: 0;
+  border: 1px solid var(--border-input);
+  border-radius: 3px;
+}
+
+.theme-swatch[data-theme="light"] { background: #ffffff; }
+.theme-swatch[data-theme="sepia"] { background: #f6efdd; }
+.theme-swatch[data-theme="dark"]  { background: #1d1d1d; }
+
+.theme-swatch.active {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+
+.seg-btn {
+  width: auto;
+  padding: 0 10px;
+  height: 24px;
+  border: 1px solid var(--border-input);
+  border-radius: 3px;
+  font-size: 11px;
+}
+
+.seg-btn.active {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: #fff;
+}
+
+/* Line-spacing row: − value + (value is the reset button) */
+.seg-btn.line-step { padding: 0; }
+
+.line-value {
+  width: auto;
+  height: 24px;
+  padding: 0 6px;
+  color: var(--fg-dim);
+  font-size: 11px;
+  letter-spacing: 0.02em;
+  border: 1px solid var(--border-input);
+  border-radius: 3px;
+}
+
+/* --------------------------------------------------------- document bar */
+
+#doc-icon {
+  display: inline-flex;
+  align-items: center;
+  margin: 0 2px;
+}
+
+#doc-icon svg { width: 16px; height: 16px; }
+
+#doc-title {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  font-weight: 600;
+  user-select: none;
+}
+
+/* Unsaved-changes dot next to the file name. */
+#dirty-dot {
+  flex: none;
+  width: 7px;
+  height: 7px;
+  margin-right: 2px;
+  border-radius: 50%;
+  background: var(--accent);
+}
+
+/* Caret position (Ln/Col): dim, never selectable chrome. */
+#doc-status {
+  flex: none;
+  color: var(--fg-dim);
+  font-size: 11px;
+  white-space: nowrap;
+  user-select: none;
+}
+
+/* ------------------------------------------------------------------ notice */
+
+#notice {
+  padding: 3px 8px;
+  background: var(--bg);
+  color: var(--danger);
+  font-size: 11px;
+  border-bottom: 1px solid var(--border);
+}
+
+/* Informational notices (saved confirmations) are dim, not danger-red. */
+#notice.notice-info { color: var(--fg-dim); }
+
+/* ------------------------------------------------------------- start page */
+
+.home-panel {
+  position: absolute;
+  top: 0; left: 0; right: 0;
+  bottom: 0;
+  overflow-y: auto;
+  padding: 14px 10px;
+  background: var(--bg);
+  /* Start page is chrome, not a document: no text selection. */
+  user-select: none;
+  -webkit-user-select: none;
+  /* The hint block fills the leftover height and centers itself in it; a
+     long list simply pushes it down (the panel scrolls), no overlap. */
+  display: flex;
+  flex-direction: column;
+}
+
+#file-list {
+  flex: none;
+  margin-bottom: 10px;
+}
+
+.home-empty {
+  padding: 8px 6px;
+  color: var(--fg-dim);
+  text-align: center;
+}
+
+.file-row {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  height: 30px;
+  padding: 0 6px;
+  border-radius: 3px;
+  cursor: default;
+  user-select: none;
+}
+
+.file-row:hover { background: var(--overlay-soft); }
+
+.row-icon {
+  display: inline-flex;
+  align-items: center;
+  flex: none;
+}
+
+.row-icon svg { width: 16px; height: 16px; }
+
+.row-title {
+  flex: 0 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+/* Full path next to the name, dim; the tooltip carries the whole path. */
+.row-path {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  color: var(--fg-dim);
+  font-size: 11px;
+}
+
+/* Row actions (Feather icons) — visible on row hover only; the space is
+   always reserved so the name never shifts. × removes the entry from
+   recents (the file on disk is untouched), ★ toggles the pin. */
+.row-actions {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 2px;
+  width: 50px;
+  opacity: 0;
+}
+
+.file-row:hover .row-actions,
+.file-row:focus-within .row-actions { opacity: 1; }
+
+.row-btn {
+  flex: none;
+  width: 24px;
+  height: 24px;
+  color: var(--fg-dim);
+}
+
+.row-btn svg { width: 13px; height: 13px; }
+
+.row-btn.pinned { color: var(--accent); }
+
+.row-btn.pinned svg { fill: currentColor; }
+
+/* Divider between the pinned block and the rest of the list */
+.file-list-divider {
+  height: 1px;
+  margin: 4px 2px;
+  background: var(--fg-dim);
+  opacity: 0.45;
+}
+
+.home-hint {
+  flex: 1 0 auto;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  padding: 10px 6px;
+  color: var(--fg-dim);
+  text-align: center;
+  font-size: 11px;
+}
+
+.home-hint p { margin: 5px 0; }
+.home-hint strong { color: var(--fg); font-weight: 600; }
+
+/* ------------------------------------------------------------------ editor */
+
+#viewport {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  overflow: hidden;
+  background: var(--bg);
+}
+
+#editor-wrap {
+  position: absolute;
+  top: 0; left: 0; right: 0;
+  bottom: 0;
+  background: var(--ed-bg);
+}
+
+#editor {
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  padding: 12px 14px;
+  border: 0;
+  outline: none;
+  resize: none;
+  background: var(--ed-bg);
+  color: var(--ed-fg);
+  caret-color: var(--ed-fg);
+  font-family: var(--ed-font);
+  font-size: var(--ed-size);
+  line-height: var(--ed-line);
+  tab-size: 4;
+  white-space: pre-wrap;
+  word-break: break-word;
+  overflow-wrap: anywhere;
+}
+
+#editor-wrap[data-wrap="off"] #editor {
+  white-space: pre;
+  word-break: normal;
+  overflow-wrap: normal;
+}
+
+#editor::selection { background: var(--accent); color: #fff; }
+
+#editor::placeholder { color: var(--fg-dim); }
+
+/* ------------------------------------------------------------------- modal */
+
+/* Covers the viewport only (toolbars stay visible); the card is centered. */
+#modal-overlay {
+  position: absolute;
+  top: 0; left: 0; right: 0;
+  bottom: 0;
+  z-index: 20;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 12px;
+  background: rgba(0, 0, 0, 0.38);
+}
+
+.modal-card {
+  width: 430px;
+  max-width: 100%;
+  padding: 12px;
+  background: var(--bg-toolbar);
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.5);
+  user-select: none;
+}
+
+#modal-confirm p { margin: 2px 0 0; }
+
+#path-modal-hint {
+  margin: 6px 0 0;
+  color: var(--fg-dim);
+  font-size: 11px;
+  user-select: text;
+}
+
+#path-modal-error {
+  margin: 6px 0 0;
+  color: var(--danger);
+  font-size: 11px;
+}
+
+.modal-actions {
+  display: flex;
+  gap: 6px;
+  justify-content: flex-end;
+  margin-top: 12px;
+}
+
+.modal-actions button {
+  width: auto;
+  padding: 0 12px;
+  border: 1px solid var(--border-input);
+  border-radius: 3px;
+}
+
+.modal-actions button.primary-btn {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: #fff;
+}
+
+.modal-actions button.primary-btn:hover { background: var(--accent); opacity: 0.9; }
+
+/* ----------------------------------------------------------------- scrollbars (WebKit) */
+
+::-webkit-scrollbar { width: 10px; height: 10px; }
+::-webkit-scrollbar-track { background: transparent; }
+::-webkit-scrollbar-thumb {
+  background: var(--thumb);
+  border-radius: 0;      /* square like Premiere's scrollbars */
+}
+::-webkit-scrollbar-thumb:hover { background-color: var(--thumb-hover); }
+::-webkit-scrollbar-corner { background: transparent; }

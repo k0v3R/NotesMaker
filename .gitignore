@@ -1,0 +1,30 @@
+# --- OS junk ---
+Thumbs.db
+ehthumbs.db
+Desktop.ini
+.DS_Store
+*.lnk
+
+# --- Editors ---
+.vscode/
+.idea/
+*.swp
+
+# --- Build artifacts ---
+dist/
+
+# ZXPSignCmd writes mimetype/META-INF into the signed source folder
+com.cepnotes/META-INF/
+com.cepnotes/mimetype
+.rnd
+
+# --- Scratch ---
+.scratch/
+
+# --- Agent session state ---
+.zcode/
+
+# --- Accidental local packages (the runtime has none) ---
+node_modules/
+package.json
+package-lock.json

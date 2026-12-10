@@ -1,0 +1,71 @@
+<?xml version="1.0" encoding="UTF-8" standalone="no"?>
+<!--
+  Cep Notes — a plain-text notepad panel for Adobe Premiere Pro: open, create,
+  edit and save text files without leaving the editing UI.
+  See docs/SPEC.md and docs/ARCHITECTURE.md for the design behind this manifest.
+-->
+<ExtensionManifest ExtensionBundleId="com.cepnotes"
+                   ExtensionBundleVersion="0.1.0"
+                   ExtensionBundleName="Cep Notes"
+                   Version="5.0"
+                   xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance">
+
+  <ExtensionList>
+    <Extension Id="com.cepnotes.panel" Version="0.1.0"/>
+  </ExtensionList>
+
+  <ExecutionEnvironment>
+    <HostList>
+      <!-- Premiere Pro 2020 (14.4, CEP 10) through current releases (CEP 12) -->
+      <Host Name="PPRO" Version="[14.4,99.9]"/>
+    </HostList>
+    <LocaleList>
+      <Locale Code="All"/>
+    </LocaleList>
+    <RequiredRuntimeList>
+      <RequiredRuntime Name="CSXS" Version="6.0"/>
+    </RequiredRuntimeList>
+  </ExecutionEnvironment>
+
+  <DispatchInfoList>
+    <Extension Id="com.cepnotes.panel">
+      <DispatchInfo>
+        <Resources>
+          <MainPath>./index.html</MainPath>
+          <!--
+            The enable-nodejs CEF flag turns on Premiere's embedded Node
+            runtime for the panel (separate context: the panel sees it only
+            as cep_node, no bare global require, and no mixed-context flag) —
+            used solely for local text-file access (read/write the user's
+            own files). There is no remote content in this panel, so no
+            iframe or cross-site workarounds are needed.
+          -->
+          <CEFCommandLine>
+            <Parameter>--enable-nodejs</Parameter>
+          </CEFCommandLine>
+        </Resources>
+        <Lifecycle>
+          <AutoVisible>true</AutoVisible>
+        </Lifecycle>
+        <UI>
+          <Type>Panel</Type>
+          <Menu>Cep Notes</Menu>
+          <Geometry>
+            <Size>
+              <Width>420</Width>
+              <Height>560</Height>
+            </Size>
+            <MinSize>
+              <Width>240</Width>
+              <Height>220</Height>
+            </MinSize>
+            <MaxSize>
+              <Width>21600</Width>
+              <Height>21600</Height>
+            </MaxSize>
+          </Geometry>
+        </UI>
+      </DispatchInfo>
+    </Extension>
+  </DispatchInfoList>
+</ExtensionManifest>
