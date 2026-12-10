@@ -128,7 +128,7 @@ and the demo backend never think about `\r\n`.
 ## 4. Save flows
 
 ```
-Ctrl+S / Save button
+Save button
   ├─ untitled ──────────────► startSaveAs ─► native File.saveDialog
   │                                          └─ unavailable ─► path sheet
   │                                          └─ cancelled ───► abort (pending switch dropped)

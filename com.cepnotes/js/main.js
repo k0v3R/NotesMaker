@@ -1288,6 +1288,11 @@
     updateStatus();
   }
 
+  /* No keyboard shortcuts by design: Ctrl+N/O/S and friends belong to
+     Premiere while the panel has focus, and hijacking them (or preventing
+     their default) breaks the host. Everything is reachable from the
+     toolbars. What remains is basic input behavior, not shortcuts:
+     Escape dismisses the popover/modal, Tab inserts a tab in the editor. */
   function onKeyDown(event) {
     if (event.key === 'Escape') {
       if (anyModalOpen()) { cancelOpenModal(); return; }
@@ -1299,28 +1304,6 @@
     if (event.key === 'Tab' && event.target === editor) {
       event.preventDefault();
       insertAtCaret('\t');
-      return;
-    }
-
-    var mod = event.ctrlKey || event.metaKey;
-    if (!mod) { return; }
-    var k = String(event.key || '').toLowerCase();
-    if (k === 's' && event.shiftKey) {
-      event.preventDefault();
-      if (current) { startSaveAs(null); }
-    } else if (k === 's') {
-      event.preventDefault();
-      saveCurrent(null);
-    } else if (k === 'n') {
-      event.preventDefault();
-      requestNew();
-    } else if (k === 'o') {
-      event.preventDefault();
-      browseOpen();
-    } else if (editorVisible()) {
-      if (event.key === '=' || event.key === '+') { event.preventDefault(); setFontSize(appearance.fontSize + 1); }
-      else if (event.key === '-' || event.key === '_') { event.preventDefault(); setFontSize(appearance.fontSize - 1); }
-      else if (event.key === '0') { event.preventDefault(); setFontSize(FONT_DEFAULT); }
     }
   }
 

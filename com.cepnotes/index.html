@@ -12,7 +12,7 @@
          The × inside the input clears it; it is visible only while the
          input has text. -->
     <div class="toolbar" id="address-row">
-      <button id="btn-new-home" type="button" title="New note (Ctrl+N)" aria-label="New note">
+      <button id="btn-new-home" type="button" title="New note" aria-label="New note">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="12" y1="18" x2="12" y2="12"/><line x1="9" y1="15" x2="15" y2="15"/></svg>
       </button>
       <span id="address-box">
@@ -25,7 +25,7 @@
         </button>
       </span>
       <button id="btn-go" type="button" title="Open (Enter)" aria-label="Open">Open</button>
-      <button id="btn-browse" type="button" title="Browse for a file… (Ctrl+O)" aria-label="Browse for a file">
+      <button id="btn-browse" type="button" title="Browse for a file…" aria-label="Browse for a file">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"/></svg>
       </button>
     </div>
@@ -54,7 +54,7 @@
         <div class="home-hint">
           <p><strong>New</strong> starts a note, <strong>Open</strong> reads a text
              file from disk &mdash; plain text only (.txt, .md, .srt, .log, &hellip;).</p>
-          <p>Edits live in the panel until you save (<strong>Ctrl+S</strong>).
+          <p>Edits live in the panel until you save.
              Closing with unsaved changes asks first.</p>
           <p id="demo-hint" class="hidden">Dev-browser demo storage: files are kept
              in localStorage, not on disk.</p>
@@ -95,16 +95,16 @@
          open-in-system-editor (left) · font size (absolutely centered) ·
          word wrap · Aa (right) -->
     <div class="toolbar hidden" id="controls-row">
-      <button id="btn-new" type="button" title="New note (Ctrl+N)" aria-label="New note">
+      <button id="btn-new" type="button" title="New note" aria-label="New note">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="12" y1="18" x2="12" y2="12"/><line x1="9" y1="15" x2="15" y2="15"/></svg>
       </button>
-      <button id="btn-open" type="button" title="Open a file… (Ctrl+O)" aria-label="Open a file">
+      <button id="btn-open" type="button" title="Open a file…" aria-label="Open a file">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"/></svg>
       </button>
-      <button id="btn-save" type="button" title="Save (Ctrl+S)" aria-label="Save">
+      <button id="btn-save" type="button" title="Save" aria-label="Save">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2z"/><polyline points="17 21 17 13 7 13 7 21"/><polyline points="7 3 7 8 15 8"/></svg>
       </button>
-      <button id="btn-saveas" type="button" title="Save as… (Ctrl+Shift+S)" aria-label="Save as">
+      <button id="btn-saveas" type="button" title="Save as…" aria-label="Save as">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M17 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2z"/><polyline points="17 21 17 13 7 13 7 21"/><polyline points="7 3 7 8 15 8"/><path d="M14.5 12.5 18 16M18 12.5v3.5h-3.5" stroke-width="1.8"/></svg>
       </button>
       <button id="btn-external" type="button" title="Open in the default text editor" aria-label="Open in the default text editor">
@@ -114,9 +114,9 @@
       <span class="spacer"></span>
 
       <span class="ctrl-group" id="font-group">
-        <button id="btn-font-out" type="button" class="glyph-btn" title="Smaller text (Ctrl−)" aria-label="Smaller text">A−</button>
-        <button id="btn-font-label" type="button" title="Reset font size (Ctrl0)" class="zoom-label">12 px</button>
-        <button id="btn-font-in" type="button" class="glyph-btn" title="Larger text (Ctrl=)" aria-label="Larger text">A+</button>
+        <button id="btn-font-out" type="button" class="glyph-btn" title="Smaller text" aria-label="Smaller text">A−</button>
+        <button id="btn-font-label" type="button" title="Reset font size" class="zoom-label">12 px</button>
+        <button id="btn-font-in" type="button" class="glyph-btn" title="Larger text" aria-label="Larger text">A+</button>
       </span>
 
       <span class="spacer"></span>

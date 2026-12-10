@@ -15,10 +15,10 @@ narrow: one file at a time, plain text only, explicit saving, no network.
 ### 2.1 Must have
 | # | Requirement |
 |---|---|
-| R1 | Open a text file from disk: native browse dialog (`Ctrl+O`), drag-and-drop onto the panel, or a pasted full path on the start page |
-| R2 | Create a new untitled note in the panel (`Ctrl+N`) and save it to a chosen path |
+| R1 | Open a text file from disk: native browse dialog, drag-and-drop onto the panel, or a pasted full path on the start page |
+| R2 | Create a new untitled note in the panel and save it to a chosen path |
 | R3 | Edit the open file in a text editor surface with an honest dirty state: unsaved changes are marked, and closing/opening/creating over them asks first (Save / Discard / Cancel) |
-| R4 | Save in place (`Ctrl+S`) preserving path, line endings (CRLF/LF), UTF-8 BOM and UTF-16LE encoding; Save as (`Ctrl+Shift+S`) to a new path, creating parent folders, confirming overwrites |
+| R4 | Save in place preserving path, line endings (CRLF/LF), UTF-8 BOM and UTF-16LE encoding; Save as to a new path, creating parent folders, confirming overwrites |
 | R5 | Start page listing recent files by name and path (last 10 unpinned, plus pins that never expire and always sort first) |
 | R6 | Editor appearance: background theme presets, font family, font size and line spacing — adjustable live and persisted ([ADR-0002](adr/ADR-0002-explicit-save-and-encoding.md)) |
 
@@ -41,7 +41,7 @@ narrow: one file at a time, plain text only, explicit saving, no network.
 ## 3. Functional behavior
 
 ### 3.1 Opening files
-- **Browse** (`Ctrl+O`, folder button) asks the host for a file via
+- **Browse** (folder button) asks the host for a file via
   ExtendScript `File.openDialog` (through `CSInterface.evalScript`). If the
   host dialog is unavailable or errors, a path-entry sheet appears instead.
   Cancelling the native dialog is a silent no-op.
@@ -86,10 +86,10 @@ narrow: one file at a time, plain text only, explicit saving, no network.
   controls strip.
 
 ### 3.4 Saving
-- **Save** (`Ctrl+S`) writes the buffer to the file's path when it has one;
+- **Save** writes the buffer to the file's path when it has one;
   it is disabled while the buffer is clean. For an untitled note, Save goes
   through Save as.
-- **Save as…** (`Ctrl+Shift+S`) asks the host via ExtendScript
+- **Save as…** asks the host via ExtendScript
   `File.saveDialog` (`Untitled.txt` suggested for new notes) and falls back
   to a path-entry sheet with the suggested full path prefilled. A missing
   extension is added as `.txt`. Parent folders are created recursively.
@@ -142,7 +142,7 @@ narrow: one file at a time, plain text only, explicit saving, no network.
   Light, Sepia fixed presets (background/foreground/scrollbar colors);
   **Font** — Sans (default), Serif (Georgia), Mono (Consolas); **font
   size** 10–32 px in 1 px steps (default 12, `A−/label/A+` centered in the
-  bottom bar, label resets, `Ctrl` `=`/`−`/`0`); **line spacing** 1–3 in
+  bottom bar, label resets); **line spacing** 1–3 in
   0.25 steps (default 1.5, `−`/value/`+` in the Aa popover, value resets).
 - The popover closes on any click outside it, on the modal sheets, and on
   Escape. Settings persist under `cepnotes.appearance` and apply to every
@@ -165,14 +165,13 @@ narrow: one file at a time, plain text only, explicit saving, no network.
   Premiere it reports that this is host-only.
 
 ### 3.10 Keyboard
-| Keys | Action |
-|---|---|
-| `Ctrl+N` | New note (dirty-guarded) |
-| `Ctrl+O` | Browse for a file |
-| `Ctrl+S` / `Ctrl+Shift+S` | Save / Save as… |
-| `Ctrl` `=` / `−` / `0` | Font size +1 / −1 / reset (editor open) |
-| `Tab` (in editor) | Insert tab at caret |
-| `Escape` | Close modal (cancels its pending action) or Aa popover |
+- The panel defines **no keyboard shortcuts** — `Ctrl+N/O/S` and friends
+  belong to Premiere while the panel has focus, and hijacking them would
+  break the host. Every action is a toolbar button.
+- What remains is basic input behavior, not shortcuts: **Enter** submits
+  the path inputs, **Escape** closes the modal sheets (cancelling their
+  pending action) or the Aa popover, and **Tab** in the editor inserts a
+  tab at the caret.
 
 ## 4. Error & edge behavior
 

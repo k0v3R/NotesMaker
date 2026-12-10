@@ -21,7 +21,7 @@ order; §1–§4 are the core.
 
 ## 1. Open paths (R1)
 
-- [ ] **Browse** (`Ctrl+O`) shows the Windows file dialog; picking a `.txt`
+- [ ] **Browse** (folder button) shows the Windows file dialog; picking a `.txt`
       opens it, showing the file name in the doc bar
 - [ ] **Drag-and-drop** a text file onto the panel → it opens (if CEF does
       not expose `file.path`, the notice explains the alternatives instead
@@ -53,7 +53,7 @@ order; §1–§4 are the core.
 
 - [ ] Type in the editor → blue dot appears next to the name, **Save**
       highlights and enables, Ln/Col tracks the caret
-- [ ] `Ctrl+S` writes the file (check on disk): same path/name, correct
+- [ ] **Save** writes the file (check on disk): same path/name, correct
       content, *Saved \<name\>* notice, dot clears
 - [ ] A **CRLF** file (e.g. Notepad-saved `.txt`/`.srt`) stays CRLF after
       save; an **LF** file (`.md` from a Unix tool) stays LF
@@ -61,7 +61,7 @@ order; §1–§4 are the core.
       opens and re-saves as UTF-16LE
 - [ ] The Windows-1251 file from §2 re-saves as **UTF-8** and the notice
       says so; the status tooltip no longer claims Windows-1251
-- [ ] **Save as…** (`Ctrl+Shift+S`) shows the Windows save dialog; saving
+- [ ] **Save as…** shows the Windows save dialog; saving
       to `Documents\CepNotes\sub\deep.txt` creates the folders
 - [ ] Save-as onto an **existing other file** asks Overwrite/Cancel;
       Cancel keeps both files intact; Save as onto the file's own path
@@ -71,8 +71,8 @@ order; §1–§4 are the core.
 
 ## 4. New notes & the dirty guard (R2, R3)
 
-- [ ] **New** (`Ctrl+N`) from the start page opens an untitled buffer;
-      first `Ctrl+S` goes through Save as (`Untitled.txt` suggested)
+- [ ] **New** from the start page opens an untitled buffer;
+      first **Save** goes through Save as (`Untitled.txt` suggested)
 - [ ] Dirty buffer + **×** → *"has unsaved changes"* sheet (Save / Discard
       / Cancel); **Cancel** and backdrop-click and **Escape** all keep the
       buffer; **Discard** returns to the start page
@@ -113,7 +113,10 @@ order; §1–§4 are the core.
       Mono** live; **line spacing** steps 1–3 by 0.25 (buttons disable at
       the ends), the value resets to 1.5 — instant, whole-text
 - [ ] Font size: `A−`/`A+` step 10–32 px, label shows the real size,
-      clicking it resets to 12; `Ctrl` `=`/`−`/`0` do the same
+      clicking it resets to 12
+- [ ] Keyboard shortcuts are host-owned: `Ctrl+N/O/S`, `Ctrl+Shift+S` and
+      `Ctrl` `=`/`−`/`0` do nothing in the panel (no new/open/save/font-size
+      change — Premiere keeps its own shortcuts)
 - [ ] The popover closes on **any click outside it** (chrome and editor)
       and on Escape
 - [ ] **Wrap** toggles: on = lines wrap inside the panel; off = long lines
@@ -133,7 +136,7 @@ Serve `com.cepnotes/` over any static server and open it in Chrome/Edge:
 - [ ] No console errors on load; the demo hint line is visible; three
       seeded files are listed (first one pinned, divider below it)
 - [ ] Clicking a row opens the demo file (real disk untouched); editing +
-      `Ctrl+S` persists into the demo storage and clears the dirty dot
+      **Save** persists into the demo storage and clears the dirty dot
 - [ ] Browse/Save-as fall back to the path-entry sheet (no native dialogs)
 - [ ] Everything in §3–§6 that does not need the host works against the
       demo filesystem; paths shown are the `C:\Users\Demo\…` demo ones
