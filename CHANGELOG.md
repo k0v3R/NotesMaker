@@ -4,6 +4,15 @@ All notable changes to this project are documented in this file.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/).
 
+## [0.1.1] - 2026-12-10
+
+### Removed
+- Panel keyboard shortcuts (`Ctrl+N/O/S`, `Ctrl+Shift+S`,
+  `Ctrl` `=`/`−`/`0`): they conflicted with Premiere Pro's own shortcuts
+  while the panel has focus. All actions stay on the toolbar buttons.
+  Basic input behavior is kept: Enter submits the path inputs, Escape
+  dismisses the popover/modals, Tab inserts a tab in the editor.
+
 ## [0.1.0] - 2026-12-10
 
 Initial release: a plain-text notepad panel for Adobe Premiere Pro, built

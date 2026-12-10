@@ -1,6 +1,6 @@
 # Functional Specification — Cep Notes
 
-Version: 0.1.0 · Status: implemented · Panel ID: `com.cepnotes.panel`
+Version: 0.1.1 · Status: implemented · Panel ID: `com.cepnotes.panel`
 
 ## 1. Purpose
 

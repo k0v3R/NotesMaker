@@ -150,7 +150,7 @@ Serve `com.cepnotes/` over any static server and open it in Chrome/Edge:
 - [ ] In DevTools console: `window.cep_node` exists and
       `cep_node.require('fs')` works (Premiere's embedded Node 12/14/17);
       no bare global `require` is used by the panel
-- [ ] `scripts\build-zxp.ps1` produces `dist\CepNotes-0.1.0.zxp`, passes the
+- [ ] `scripts\build-zxp.ps1` produces `dist\CepNotes-0.1.1.zxp`, passes the
       script's `-verify` check, and unpacks as a valid ZIP with the same
       files (and **no** `.debug`)
 
