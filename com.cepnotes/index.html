@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <title>Cep Notes</title>
-  <link rel="stylesheet" href="css/style.css?v=020">
+  <link rel="stylesheet" href="css/style.css?v=021">
 </head>
 <body>
   <div id="app">
@@ -31,13 +31,12 @@
     </div>
 
     <!-- Row 1, editor mode: icon · name · dirty dot (right next to the name) ·
-         spacer · status (Ln/Col · chars) · × -->
+         spacer · ×. The status (Ln/Col | chars) lives in the bottom bar. -->
     <div class="toolbar hidden" id="doc-bar">
       <span id="doc-icon" aria-hidden="true"></span>
       <div id="doc-title"></div>
       <span id="dirty-dot" class="hidden" title="Unsaved changes" aria-hidden="true"></span>
       <span class="spacer"></span>
-      <span id="doc-status" title=""></span>
       <button id="btn-close-doc" type="button" title="Close file"
               aria-label="Close file">
         <svg viewBox="0 0 16 16"><path d="M4 4l8 8M12 4l-8 8" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>
@@ -94,8 +93,9 @@
     </div>
 
     <!-- Bottom bar (editor mode only): save · save-as · open-in-system-editor
-         (left) · Aa (right). New/Open live on the start page; word wrap,
-         font size and the status toggles live in the Aa popover. -->
+         (left) · status (Ln/Col | chars) · Aa (right). New/Open live on the
+         start page; Word Wrap / Status Bar toggles and font size live in
+         the Aa popover. -->
     <div class="toolbar hidden" id="controls-row">
       <button id="btn-save" type="button" title="Save" aria-label="Save">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2z"/><polyline points="17 21 17 13 7 13 7 21"/><polyline points="7 3 7 8 15 8"/></svg>
@@ -109,10 +109,11 @@
 
       <span class="spacer"></span>
 
+      <span id="doc-status" title=""></span>
       <button id="btn-appearance" type="button" title="Editor appearance" aria-label="Editor appearance">Aa</button>
     </div>
 
-    <!-- Editor appearance popover (theme · font · wrap/status toggles · font size · line spacing) -->
+    <!-- Editor appearance popover (theme · font · Word Wrap/Status Bar · font size · line spacing) -->
     <div id="appearance-pop" class="hidden" role="dialog" aria-label="Editor appearance">
       <div class="pop-label">Theme</div>
       <div class="pop-row">
@@ -126,12 +127,11 @@
         <button class="seg-btn" data-font="serif" type="button">Serif</button>
         <button class="seg-btn" data-font="mono" type="button">Mono</button>
       </div>
-      <div class="pop-label">Word wrap</div>
-      <button id="btn-wrap" type="button" class="seg-btn toggle-btn" title="Word wrap on — click to scroll horizontally" aria-label="Word wrap">On</button>
-      <div class="pop-label">Line/column</div>
-      <button id="btn-show-caret" type="button" class="seg-btn toggle-btn" title="Show Ln/Col in the document bar" aria-label="Show line and column">On</button>
-      <div class="pop-label">Total characters</div>
-      <button id="btn-show-count" type="button" class="seg-btn toggle-btn" title="Show the total character count right of Ln/Col" aria-label="Show total character count">On</button>
+      <div class="pop-label">Display</div>
+      <div class="pop-row pop-row--pair">
+        <button id="btn-wrap" type="button" class="seg-btn toggle-btn active" title="Word wrap on — click to scroll horizontally" aria-label="Word wrap">Word Wrap</button>
+        <button id="btn-show-status" type="button" class="seg-btn toggle-btn active" title="Show Ln/Col and the character count in the bottom bar" aria-label="Status bar">Status Bar</button>
+      </div>
       <div class="pop-label">Font size</div>
       <div class="pop-row">
         <button id="btn-font-out" type="button" class="seg-btn line-step" title="Smaller text" aria-label="Smaller text">A&minus;</button>
@@ -148,6 +148,6 @@
 
   </div>
   <script src="js/CSInterface.js"></script>
-  <script src="js/main.js?v=020"></script>
+  <script src="js/main.js?v=021"></script>
 </body>
 </html>

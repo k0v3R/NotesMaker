@@ -88,8 +88,7 @@
   var btnFontLabel = document.getElementById('btn-font-label');
   var btnFontIn = document.getElementById('btn-font-in');
   var btnWrap = document.getElementById('btn-wrap');
-  var btnShowCaret = document.getElementById('btn-show-caret');
-  var btnShowCount = document.getElementById('btn-show-count');
+  var btnShowStatus = document.getElementById('btn-show-status');
   var btnAppearance = document.getElementById('btn-appearance');
   var appearancePop = document.getElementById('appearance-pop');
   var btnLineDown = document.getElementById('line-down');
@@ -655,25 +654,31 @@
   }
 
   function updateStatus() {
-    if (!current) { docStatus.textContent = ''; docStatus.title = ''; return; }
-    var value = editor.value;
-    var caret = 0;
-    try { caret = editor.selectionStart || 0; } catch (e) { caret = 0; }
-    var before = value.slice(0, caret);
-    var line = before.split('\n').length;
-    var col = caret - before.lastIndexOf('\n');
-    // Status parts follow the Aa toggles: Ln/Col and/or the total count.
-    var parts = [];
-    if (appearance.showCaret) { parts.push('Ln ' + line + ', Col ' + col); }
-    if (appearance.showCount) {
-      parts.push(value.length + (value.length === 1 ? ' char' : ' chars'));
+    if (!current) {
+      docStatus.textContent = '';
+      docStatus.title = '';
+      docStatus.classList.add('hidden');
+      return;
     }
-    docStatus.textContent = parts.join(' · ');
+    var value = editor.value;
     var lines = value.split('\n').length;
     docStatus.title = lines + (lines === 1 ? ' line' : ' lines') + ' · ' +
       value.length + ' characters' +
       (current.encodingKind === 'windows-1251' ? ' · Windows-1251' : '') +
       (current.encodingKind === 'utf16le' ? ' · UTF-16' : '');
+    if (!appearance.showStatus) {
+      docStatus.textContent = '';
+      docStatus.classList.add('hidden');
+      return;
+    }
+    docStatus.classList.remove('hidden');
+    var caret = 0;
+    try { caret = editor.selectionStart || 0; } catch (e) { caret = 0; }
+    var before = value.slice(0, caret);
+    var line = before.split('\n').length;
+    var col = caret - before.lastIndexOf('\n');
+    docStatus.textContent = 'Ln ' + line + ', Col ' + col + ' | ' +
+      value.length + (value.length === 1 ? ' char' : ' chars');
   }
 
   // ----------------------------------------------------------------- opening
@@ -1125,9 +1130,8 @@
       font: font,
       fontSize: Math.min(FONT_MAX, Math.max(FONT_MIN, fontSize)),
       lineHeight: lineHeight,
-      // Status-line toggles (Aa popover): shown by default.
-      showCaret: a.showCaret !== false,
-      showCount: a.showCount !== false
+      // Bottom-bar status toggle (Aa popover): shown by default.
+      showStatus: a.showStatus !== false
     };
   }
 
@@ -1203,26 +1207,18 @@
     for (var j = 0; j < segs.length; j++) {
       segs[j].classList.toggle('active', segs[j].getAttribute('data-font') === appearance.font);
     }
-    updateToggleUi(btnShowCaret, appearance.showCaret);
-    updateToggleUi(btnShowCount, appearance.showCount);
+    setToggleState(btnShowStatus, appearance.showStatus);
     updateLineUi();
   }
 
-  /* On/Off toggle buttons in the Aa popover (accent-filled = On). */
-  function updateToggleUi(btn, on) {
-    btn.textContent = on ? 'On' : 'Off';
+  /* Toggle buttons in the Aa popover (Word Wrap · Status Bar):
+     accent-filled = on, plain = off; the label never changes. */
+  function setToggleState(btn, on) {
     btn.classList.toggle('active', !!on);
   }
 
-  function setShowCaret(on) {
-    appearance.showCaret = !!on;
-    store('appearance', appearance);
-    renderAppearanceUi();
-    updateStatus();
-  }
-
-  function setShowCount(on) {
-    appearance.showCount = !!on;
+  function setShowStatus(on) {
+    appearance.showStatus = !!on;
     store('appearance', appearance);
     renderAppearanceUi();
     updateStatus();
@@ -1238,7 +1234,7 @@
   function applyWrap() {
     editor.setAttribute('wrap', wrap ? 'soft' : 'off');
     editorWrap.setAttribute('data-wrap', wrap ? 'soft' : 'off');
-    updateToggleUi(btnWrap, wrap);
+    setToggleState(btnWrap, wrap);
     btnWrap.title = wrap ? 'Word wrap on — click to scroll horizontally' : 'Word wrap off — click to wrap lines';
   }
 
@@ -1383,8 +1379,7 @@
     btnFontOut.addEventListener('click', function () { setFontSize(appearance.fontSize - 1); });
     btnFontLabel.addEventListener('click', function () { setFontSize(FONT_DEFAULT); });
     btnWrap.addEventListener('click', function () { setWrap(!wrap); });
-    btnShowCaret.addEventListener('click', function () { setShowCaret(!appearance.showCaret); });
-    btnShowCount.addEventListener('click', function () { setShowCount(!appearance.showCount); });
+    btnShowStatus.addEventListener('click', function () { setShowStatus(!appearance.showStatus); });
 
     btnLineUp.addEventListener('click', function () { setLineHeight(appearance.lineHeight + LINE_STEP); });
     btnLineDown.addEventListener('click', function () { setLineHeight(appearance.lineHeight - LINE_STEP); });

@@ -64,8 +64,8 @@ html, body {
 }
 
 /* The controls bar sits at the BOTTOM of the panel: separator on top.
-   Left cluster (save · save-as · external) and the Aa button at the right
-   hug the edges; wrap/font-size/status toggles live in the Aa popover. */
+   Left cluster (save · save-as · external), then the status text, then
+   Aa at the right edge; wrap/font-size toggles live in the Aa popover. */
 #controls-row {
   position: relative;
   border-bottom: 0;
@@ -224,9 +224,11 @@ button:disabled:hover { background: transparent; }
   color: #fff;
 }
 
-/* On/Off toggles (word wrap · line/column · total characters): one
-   full-width button per row; the accent .active state means "On". */
+/* Display toggles (Word Wrap · Status Bar): two buttons side by side in
+   one row; the accent .active state means the feature is on. */
 .toggle-btn { width: 100%; }
+
+.pop-row--pair { grid-template-columns: 1fr 1fr; }
 
 /* Font-size and line-spacing rows: − value + (value is the reset button) */
 .seg-btn.line-step { padding: 0; }
@@ -273,7 +275,7 @@ button:disabled:hover { background: transparent; }
   background: var(--accent);
 }
 
-/* Status: caret position (Ln/Col) and/or total characters — dim chrome. */
+/* Bottom-bar status (Ln/Col | total characters), left of Aa — dim chrome. */
 #doc-status {
   flex: none;
   color: var(--fg-dim);

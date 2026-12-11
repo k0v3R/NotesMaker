@@ -4,6 +4,17 @@ All notable changes to this project are documented in this file.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/).
 
+## [0.2.1] - 2026-12-11
+
+### Changed
+- The Aa popover's display controls are now two side-by-side toggle
+  buttons, **[Word Wrap]** and **[Status Bar]** (above font size),
+  replacing the three separate On/Off rows
+- The status moved from the document bar into the **bottom bar, left of
+  Aa**, and the Ln/Col ↔ character-count separator is now `|`
+  (`Ln 2, Col 7 | 12 chars`); the single *Status Bar* toggle shows/hides
+  the whole thing
+
 ## [0.2.0] - 2026-12-11
 
 ### Added
