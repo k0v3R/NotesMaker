@@ -1,6 +1,6 @@
 # Functional Specification — Cep Notes
 
-Version: 0.2.5 · Status: implemented · Panel ID: `com.cepnotes.panel`
+Version: 0.2.6 · Status: implemented · Panel ID: `com.cepnotes.panel`
 
 ## 1. Purpose
 
@@ -134,7 +134,9 @@ narrow: one file at a time, plain text only, explicit saving, no network.
 ### 3.6 Start page, recents and pins
 - The start page (shown when no file is open) lists recent files:
   type-colored icon + **file name** + dimmed **full path** (the tooltip
-  carries the whole path). Clicking a row opens the file. There is no
+  carries the whole path). The file name has layout priority and is
+  shown in full whenever it fits; the path ellipsizes/hides first on
+  narrow panels. Clicking a row opens the file. There is no
   header row and no hint block; while the list is empty, *No files yet.*
   sits **centred** in the page, and it disappears as soon as a first file
   is added.
@@ -144,9 +146,12 @@ narrow: one file at a time, plain text only, explicit saving, no network.
   (deduplicated by case-insensitive path) in localStorage under a
   `cepnotes.`-prefixed key. Unpinned entries are capped at **10**;
   **pinned** entries never expire and always sort first, separated from the
-  rest by a divider line. Row actions appear **on hover only** (space is
-  always reserved): **×** removes the entry from recents — the file on
-  disk is untouched — and **★** toggles the pin (filled accent when pinned).
+  rest by a divider line. Row actions appear **on hover only**, overlaid
+  at the row's right edge: unhovered, the path fills the full row width;
+  hovered, **×** (remove the entry from recents — the file on disk is
+  untouched) and **★** (toggle pin, filled accent when pinned) appear
+  over the path's right end, and the path text truncates (ellipsizes)
+  right before the × button.
   Stored entries are re-validated through the same path parser on every
   read, so a hand-edited store cannot smuggle a binary extension in.
 - **× / close** returns to the start page and clears the resume pointer.

@@ -24,7 +24,7 @@
 
   /* Footer tag button tooltip: keep in sync with the manifest bundle
      version — tests/static-checks.py enforces it. */
-  var CURRENT_VERSION = '0.2.5';
+  var CURRENT_VERSION = '0.2.6';
   var AUTHOR_URL = 'https://github.com/k0v3R';
   var RELEASES_URL = 'https://github.com/k0v3R/CepNotes/releases';
 
@@ -742,8 +742,13 @@
         eol: /\r\n/.test(data.text) ? '\r\n' : '\n'
       };
       editor.value = lfText;
-      try { editor.scrollTop = 0; } catch (e) { /* hidden textarea */ }
       showEditor();
+      /* Land at the file start: assigning value leaves the caret at the
+         end, and scroll offsets set while the textarea is display:none
+         are discarded — so reset selection/scroll AFTER it is visible
+         (and again after focus, which can restore the caret position). */
+      try { editor.setSelectionRange(0, 0); } catch (e) { /* noop */ }
+      try { editor.scrollTop = 0; editor.scrollLeft = 0; } catch (e) { /* noop */ }
       upsertFile(parsed.path);
       store('lastFile', parsed.path);
       hideNotice();
@@ -751,6 +756,7 @@
       if (focusEditor) {
         editor.focus();
         try { editor.setSelectionRange(0, 0); } catch (e) { /* noop */ }
+        try { editor.scrollTop = 0; editor.scrollLeft = 0; } catch (e) { /* noop */ }
       }
     });
   }

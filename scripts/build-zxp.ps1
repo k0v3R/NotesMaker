@@ -4,7 +4,7 @@
 # Usage:  powershell -ExecutionPolicy Bypass -File scripts\build-zxp.ps1
 
 param(
-    [string]$Version = '0.2.5',
+    [string]$Version = '0.2.6',
     [string]$CertPassword = 'cepnotes-2026'
 )
 

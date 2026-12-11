@@ -6,6 +6,21 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.2.6] - 2026-12-12
+
+### Fixed
+- Files now open at the **top** (caret at Ln 1, Col 1): selection and
+  scroll are reset after the editor becomes visible — setting them
+  while it was `display:none` was discarded, and the caret landed at
+  the end of the file
+
+### Changed
+- Start-page rows: the **file name has layout priority** and is shown
+  in full whenever it fits; the dimmed path ellipsizes/hides first on
+  narrow panels. The ×/★ row actions no longer reserve empty space —
+  they overlay the row's right edge on hover, and the path text
+  truncates right before the × button while hovered
+
 ## [0.2.5] - 2026-12-12
 
 ### Fixed

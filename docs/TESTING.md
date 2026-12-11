@@ -35,6 +35,8 @@ order; §1–§4 are the core.
 - [ ] Open a **`.srt`** and a **`.md`** via the dialog → both open, each
       with its colored icon (extension-less files open via the path
       sheet / drag-and-drop — the dialog filter lists extensions only)
+- [ ] A **long** file opens at the **top** (scrolled to the first line,
+      caret at Ln 1, Col 1) — not scrolled to the end
 
 ## 2. Rejection & encoding guards (R1, §4)
 
@@ -103,8 +105,14 @@ order; §1–§4 are the core.
 - [ ] Layout: empty list shows **No files yet. centred** in the page; as
       soon as one file exists it **disappears** (no hint block anywhere);
       with many files the list scrolls
-- [ ] Hover a row → **×** and **★** fade in (Feather icons), the name does
-      not shift; click **★** twice → pins (filled star) and unpins
+- [ ] Hover a row → **×** and **★** appear **overlaid** at the row's right
+      edge (Feather icons), and the path text **truncates right before
+      the × button**; unhovered, the path fills the full row width (no
+      empty gap where the buttons will appear); click **★** twice →
+      pins (filled star) and unpins
+- [ ] Narrow the panel (≈240 px): the **file name stays fully visible**
+      (priority) while the dimmed path ellipsizes/hides first; the row
+      actions stay inside the row
 - [ ] Click the row's **×** → the entry disappears from the list and from
       localStorage; **the file on disk is untouched**
 - [ ] **Pin** two entries → they stay on top across more opens; a

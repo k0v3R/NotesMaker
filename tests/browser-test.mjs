@@ -111,8 +111,8 @@ try {
   await send('Runtime.enable');
   await send('Page.enable');
   for (let i = 0; i < 40; i++) {
-    const st = await ev('document.readyState').catch(() => null);
-    if (st === 'complete') break;
+    const st = await ev(`document.readyState === 'complete' && !!document.getElementById('home')`).catch(() => null);
+    if (st === true) break;
     await sleep(250);
   }
   await sleep(600);
@@ -282,6 +282,14 @@ try {
   await ev(`document.getElementById('btn-close-doc').click()`);
   await sleep(200);
 
+  // a long file opens at the very top (caret at start, no end-scroll)
+  await ev(`(() => { const m = JSON.parse(localStorage.getItem('cepnotes.demoFiles') || '{}'); m['c:\\\\users\\\\demo\\\\documents\\\\cepnotes\\\\long.txt'] = new Array(301).join('a long line of text for scrolling\\n'); localStorage.setItem('cepnotes.demoFiles', JSON.stringify(m)); })()`);
+  await openViaPathModal('C:\\Users\\Demo\\Documents\\CepNotes\\long.txt');
+  await sleep(200);
+  check('long file opens scrolled to the top with caret at start', await ev(`(() => { const e = document.getElementById('editor'); return e.scrollTop === 0 && e.scrollLeft === 0 && e.selectionStart === 0; })()`), await ev(`document.getElementById('editor').scrollTop + '/' + document.getElementById('editor').selectionStart`));
+  await ev(`document.getElementById('btn-close-doc').click()`);
+  await sleep(200);
+
   // back home clean, pin toggle persists
   await sleep(200);
   await ev(`(() => { const rows = document.querySelectorAll('.file-row'); for (const r of rows) { if (r.querySelector('.row-title').textContent === 'voiceover.srt') r.querySelectorAll('.row-btn')[1].click(); } })()`);
@@ -289,6 +297,25 @@ try {
   const pinnedNames = await ev(`JSON.parse(localStorage.getItem('cepnotes.files')||'[]').filter(f=>f.pinned).map(f=>f.name).join(',')`);
   check('pin persists in store', pinnedNames.includes('voiceover.srt') && pinnedNames.includes('shoot-notes.txt'), pinnedNames);
   await shot('start-page-pinned.png');
+
+  // Narrow panel: the file NAME keeps priority, the path yields/hides first
+  await ev(`document.getElementById('app').style.width = '240px';`);
+  await sleep(400);
+  check('narrow panel: file names shown in full (no ellipsis)', await ev(`document.querySelectorAll('.file-row').length > 0 && Array.from(document.querySelectorAll('.file-row')).every(r => { const t = r.querySelector('.row-title'); return t.scrollWidth <= t.clientWidth + 1; })`));
+  check('narrow panel: path yields before the name (ellipsized or hidden)', await ev(`(() => { const r = document.querySelector('.file-row'); if (!r) return false; const p = r.querySelector('.row-path'); return p.clientWidth < p.scrollWidth; })()`), await ev(`(() => { const r = document.querySelector('.file-row'); if (!r) return 'no rows'; const t = r.querySelector('.row-title'); const p = r.querySelector('.row-path'); const a = document.getElementById('app').getBoundingClientRect(); return 'appW=' + a.width + ' rowW=' + r.getBoundingClientRect().width + ' title=' + t.clientWidth + '/' + t.scrollWidth + ' path=' + p.clientWidth + '/' + p.scrollWidth; })()`));
+  await ev(`document.getElementById('app').style.width = '';`);
+  await sleep(300);
+
+  // Row actions overlay: unhovered the path fills the full row width;
+  // hovered, the buttons appear on top and the path fades beneath them.
+  check('unhovered: path extends under the (invisible) actions zone', await ev(`(() => { const r = document.querySelector('.file-row'); const p = r.querySelector('.row-path').getBoundingClientRect(); const a = r.querySelector('.row-actions').getBoundingClientRect(); return p.right > a.left && getComputedStyle(r.querySelector('.row-actions')).opacity === '0' && getComputedStyle(r.querySelector('.row-actions')).position === 'absolute'; })()`));
+  const rowPt = await ev(`(() => { const r = document.querySelector('.file-row').getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2 }; })()`);
+  await send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: rowPt.x, y: rowPt.y });
+  await sleep(250);
+  check('hovered: row actions appear over the path', await ev(`getComputedStyle(document.querySelector('.file-row .row-actions')).opacity === '1'`));
+  check('hovered: path truncates before the × button (padding reserves buttons zone)', await ev(`(() => { const p = document.querySelector('.file-row .row-path'); return getComputedStyle(p).paddingRight === '57px'; })()`));
+  await send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: rowPt.x, y: rowPt.y + 300 });
+  await sleep(150);
 
   // Scrollbar cursor: over the gutter -> standard arrow, over text -> text cursor (inline cleared)
   await ev(`document.querySelectorAll('.file-row')[0].click()`);
@@ -318,7 +345,6 @@ try {
   await ev(`document.getElementById('btn-release').click()`);
   await sleep(200);
   check('release popover opens from start page', await ev(`!document.getElementById('release-pop').classList.contains('hidden')`));
-  await shot('release-popover.png');
   check('popover has [k0v3R] and [Releases] side by side', await ev(`(() => { const a = document.getElementById('btn-author'); const r = document.getElementById('btn-releases'); if (!a || !r) return false; const ra = a.getBoundingClientRect(); const rr = r.getBoundingClientRect(); return a.textContent.trim() === 'k0v3R' && r.textContent.trim() === 'Releases' && ra.right <= rr.left + 1 && Math.abs(ra.top - rr.top) < 3; })()`));
   await ev(`(() => { window.__opened = null; window.open = function (u) { window.__opened = u; return null; }; })()`);
   await ev(`document.getElementById('btn-author').click()`);

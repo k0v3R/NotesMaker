@@ -22,7 +22,7 @@ import sys
 import xml.etree.ElementTree as ET
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
-EXPECTED_VERSION = "0.2.5"
+EXPECTED_VERSION = "0.2.6"
 ok = True
 
 
@@ -104,6 +104,12 @@ check("scrollbar parts use the standard arrow cursor",
       re.search(r"::-webkit-scrollbar-thumb\s*\{[^}]*cursor:\s*default", css, re.S) is not None)
 check("editor tracks pointer over scrollbar gutter for cursor swap",
       "onEditorMouseMove" in main_js and "clientWidth" in main_js and "clientHeight" in main_js)
+check("row title has name priority (never shrinks, path yields)",
+      re.search(r"\.row-title\s*\{[^}]*flex:\s*0\s+0\s+auto", css, re.S) is not None)
+check("row actions overlay the path instead of reserving space",
+      re.search(r"\.row-actions\s*\{[^}]*position:\s*absolute", css, re.S) is not None
+      and re.search(r"\.file-row:hover \.row-path[^{]*\{[^}]*padding-right:\s*57px", css, re.S) is not None
+      and "mask-image" not in css)
 
 # --- index.html <-> main.js wiring -------------------------------------------
 ids = re.findall(r'\bid="([^"]+)"', index_html)

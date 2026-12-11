@@ -319,6 +319,7 @@ button:disabled:hover { background: transparent; }
 }
 
 .file-row {
+  position: relative;   /* anchors the absolutely positioned row actions */
   display: flex;
   align-items: center;
   gap: 7px;
@@ -327,6 +328,7 @@ button:disabled:hover { background: transparent; }
   border-radius: 3px;
   cursor: default;
   user-select: none;
+  overflow: hidden;   /* safety: a pathological name clips, never breaks the row */
 }
 
 .file-row:hover { background: var(--overlay-soft); }
@@ -339,15 +341,20 @@ button:disabled:hover { background: transparent; }
 
 .row-icon svg { width: 16px; height: 16px; }
 
+/* The file NAME has priority: it never shrinks (flex: 0 0 auto), so the
+   path next to it ellipsizes/hides first on narrow panels. max-width
+   reserves icon + gaps + actions (16 + 7*3 + 50 = 87px) so even an
+   absurdly long name ellipsizes instead of pushing the row actions out. */
 .row-title {
-  flex: 0 1 auto;
-  min-width: 0;
+  flex: 0 0 auto;
+  max-width: calc(100% - 87px);
   overflow: hidden;
   white-space: nowrap;
   text-overflow: ellipsis;
 }
 
-/* Full path next to the name, dim; the tooltip carries the whole path. */
+/* Full path next to the name, dim; shrinks/hides before the name does.
+   The tooltip carries the whole path. */
 .row-path {
   flex: 1 1 auto;
   min-width: 0;
@@ -358,11 +365,17 @@ button:disabled:hover { background: transparent; }
   font-size: 11px;
 }
 
-/* Row actions (Feather icons) — visible on row hover only; the space is
-   always reserved so the name never shifts. × removes the entry from
-   recents (the file on disk is untouched), ★ toggles the pin. */
+/* Row actions (Feather icons) — OVERLAY at the row's right edge, shown
+   on hover/focus only. They reserve no layout space: unhovered, the path
+   fills the full row width; hovered, the buttons appear over the path's
+   right end and the path text truncates right before the × (see the
+   padding-right rule below). × removes the entry from recents (the file
+   on disk is untouched), ★ toggles the pin. */
 .row-actions {
-  flex: none;
+  position: absolute;
+  right: 6px;
+  top: 50%;
+  transform: translateY(-50%);
   display: inline-flex;
   align-items: center;
   justify-content: flex-end;
@@ -373,6 +386,15 @@ button:disabled:hover { background: transparent; }
 
 .file-row:hover .row-actions,
 .file-row:focus-within .row-actions { opacity: 1; }
+
+/* While the actions overlay the row's right edge, the path text
+   truncates (ellipsizes) right before the × button: padding-right
+   reserves the buttons zone (50px) + the 7px gap on hover only, so the
+   text ends where the × begins instead of running underneath it. */
+.file-row:hover .row-path,
+.file-row:focus-within .row-path {
+  padding-right: 57px;
+}
 
 .row-btn {
   flex: none;
