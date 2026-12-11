@@ -4,6 +4,25 @@ All notable changes to this project are documented in this file.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/).
 
+## [0.2.5] - 2026-12-12
+
+### Fixed
+- Notices (saved confirmations, errors, …) no longer push the layout
+  down: the notice strip is now an overlay pinned to the bottom of the
+  viewport, directly above the bottom bar, instead of sitting under the
+  document bar in the flow — and **all** notices auto-hide after 3 s
+  (the sticky mode is gone)
+- Native **Open** dialog now filters to the supported text types only
+- **Save as…** dialog now presets the name field (`Untitled.txt` for new
+  notes) with the type set to `Text files:*.txt` — via the instance
+  `new File(name).saveDlg(...)` form, instead of echoing the name into
+  the type field
+- Hovering the editor's scrollbar now shows the standard arrow cursor
+  instead of the textarea's text I-beam: the panel swaps the editor
+  cursor to `default` while the pointer is over the scrollbar gutter
+  (CEF derives the scrollbar cursor from the element, ignoring
+  pseudo-element cursor styles)
+
 ## [0.2.4] - 2026-12-11
 
 ### Added

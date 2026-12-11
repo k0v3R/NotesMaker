@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <title>Cep Notes</title>
-  <link rel="stylesheet" href="css/style.css?v=024">
+  <link rel="stylesheet" href="css/style.css?v=025">
 </head>
 <body>
   <div id="app">
@@ -21,12 +21,10 @@
       </button>
     </div>
 
-    <!-- Inline status line for notices (saved, errors, etc.) -->
-    <div id="notice" class="hidden"></div>
-
-    <!-- Viewport: the start page or the editor textarea. The modal lives
-         INSIDE the viewport: it must only ever cover the editing area,
-         not the toolbars. -->
+    <!-- Viewport: the start page or the editor textarea. The notice strip
+         and the modal live INSIDE the viewport: they overlay the editing
+         area only (notice pinned above the bottom bar) and never reflow
+         the toolbars. -->
     <div id="viewport">
       <div id="home" class="home-panel">
         <div id="file-list" role="list" aria-label="Recent files"></div>
@@ -37,6 +35,11 @@
                   placeholder="Start typing…"
                   aria-label="Text editor"></textarea>
       </div>
+
+      <!-- Notice strip (saved confirmations, errors, …): absolutely
+           positioned at the viewport's bottom edge, directly above the
+           bottom bar — it overlays the content and never shifts layout. -->
+      <div id="notice" class="hidden"></div>
 
       <!-- Modal sheet: unsaved-changes confirmation / path entry (open or
            save-as fallback). One overlay, one card shown at a time. -->
@@ -136,6 +139,6 @@
 
   </div>
   <script src="js/CSInterface.js"></script>
-  <script src="js/main.js?v=024"></script>
+  <script src="js/main.js?v=025"></script>
 </body>
 </html>

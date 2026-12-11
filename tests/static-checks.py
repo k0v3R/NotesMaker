@@ -22,7 +22,7 @@ import sys
 import xml.etree.ElementTree as ET
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
-EXPECTED_VERSION = "0.2.4"
+EXPECTED_VERSION = "0.2.5"
 ok = True
 
 
@@ -93,6 +93,17 @@ check("no optional chaining (?.)", "?." not in main_js,
       [ln for ln in main_js.splitlines() if "?." in ln][:2])
 check("no nullish coalescing (??)", "??" not in main_js,
       [ln for ln in main_js.splitlines() if "??" in ln][:2])
+check("notices auto-hide after 3000 ms",
+      re.search(r"var NOTICE_TIMEOUT_MS = 3000;", main_js) is not None)
+check("open dialog carries a filter", "File.openDialog(" in main_js and "textFileFilter()" in main_js)
+check("open filter is one Text files entry with joined patterns",
+      "'Text files:' +" in main_js and "parts.push('Text files:*.'" not in main_js)
+check("save dialog presets the name via saveDlg", ".saveDlg(" in main_js and 'File.saveDialog("' not in main_js)
+css = (ext / "css" / "style.css").read_text(encoding="utf-8")
+check("scrollbar parts use the standard arrow cursor",
+      re.search(r"::-webkit-scrollbar-thumb\s*\{[^}]*cursor:\s*default", css, re.S) is not None)
+check("editor tracks pointer over scrollbar gutter for cursor swap",
+      "onEditorMouseMove" in main_js and "clientWidth" in main_js and "clientHeight" in main_js)
 
 # --- index.html <-> main.js wiring -------------------------------------------
 ids = re.findall(r'\bid="([^"]+)"', index_html)

@@ -263,12 +263,19 @@ button:disabled:hover { background: transparent; }
 
 /* ------------------------------------------------------------------ notice */
 
+/* Notice strip: overlay pinned to the viewport's bottom edge (directly
+   above the bottom bar) — showing it never moves any other element. */
 #notice {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  z-index: 15;   /* above the editor/start page, below the modal sheet (20) */
   padding: 3px 8px;
   background: var(--bg);
   color: var(--danger);
   font-size: 11px;
-  border-bottom: 1px solid var(--border);
+  border-top: 1px solid var(--border);
 }
 
 /* Informational notices (saved confirmations) are dim, not danger-red. */
@@ -500,11 +507,15 @@ button:disabled:hover { background: transparent; }
 
 /* ----------------------------------------------------------------- scrollbars (WebKit) */
 
-::-webkit-scrollbar { width: 10px; height: 10px; }
-::-webkit-scrollbar-track { background: transparent; }
+/* cursor: default on every scrollbar part — without it, hover over the
+   editor textarea's scrollbar keeps the textarea's text (I-beam) cursor
+   instead of the standard arrow. */
+::-webkit-scrollbar { width: 10px; height: 10px; cursor: default; }
+::-webkit-scrollbar-track { background: transparent; cursor: default; }
 ::-webkit-scrollbar-thumb {
   background: var(--thumb);
   border-radius: 0;      /* square like Premiere's scrollbars */
+  cursor: default;
 }
 ::-webkit-scrollbar-thumb:hover { background-color: var(--thumb-hover); }
-::-webkit-scrollbar-corner { background: transparent; }
+::-webkit-scrollbar-corner { background: transparent; cursor: default; }

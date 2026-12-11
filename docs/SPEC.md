@@ -1,6 +1,6 @@
 # Functional Specification — Cep Notes
 
-Version: 0.2.4 · Status: implemented · Panel ID: `com.cepnotes.panel`
+Version: 0.2.5 · Status: implemented · Panel ID: `com.cepnotes.panel`
 
 ## 1. Purpose
 
@@ -40,12 +40,19 @@ narrow: one file at a time, plain text only, explicit saving, no network.
 
 ## 3. Functional behavior
 
+> **Notices** (saved confirmations, errors, warnings) render as a strip
+> **overlaying the bottom of the viewport, directly above the bottom
+> bar** — never under the document bar, never reflowing/shifting the
+> toolbars or the editing area — and **auto-hide after 3 seconds**, all
+> of them (there is no sticky mode).
+
 ### 3.1 Opening files
 - **Browse** (folder button in the bottom bar on the start page) asks the
   host for a file via ExtendScript `File.openDialog` (through
-  `CSInterface.evalScript`). If the host dialog is unavailable or errors, a
-  path-entry sheet appears instead. Cancelling the native dialog is a
-  silent no-op.
+  `CSInterface.evalScript`) with a filter listing every supported
+  extension — the dialog displays **supported text files only**. If the
+  host dialog is unavailable or errors, a path-entry sheet appears
+  instead. Cancelling the native dialog is a silent no-op.
 - **Drag-and-drop** a file onto the panel uses `file.path` when CEF exposes
   it; when it does not, a notice explains the Open alternative.
 - The **path-entry sheet** accepts a full Windows path (a value wrapped in
@@ -98,8 +105,11 @@ narrow: one file at a time, plain text only, explicit saving, no network.
   it is disabled while the buffer is clean. For an untitled note, Save goes
   through Save as.
 - **Save as…** asks the host via ExtendScript
-  `File.saveDialog` (`Untitled.txt` suggested for new notes) and falls back
-  to a path-entry sheet with the suggested full path prefilled. A missing
+  `new File(name).saveDlg(prompt, filter)` — the instance form is what
+  presets the name field (`Untitled.txt` for new notes) while the filter
+  sets the type (`Text files:*.txt`; for an existing file, its own
+  extension). It falls back to a path-entry sheet with the suggested
+  full path prefilled. A missing
   extension is added as `.txt`. Parent folders are created recursively.
   Saving over an *existing different* file asks **Overwrite / Cancel**;
   saving onto the file's own path never prompts.
@@ -108,8 +118,8 @@ narrow: one file at a time, plain text only, explicit saving, no network.
   Windows-1251) and the saved notice says so.
 - Every successful save confirms inline (*Saved \<name\>*), updates the
   recents list and the resume pointer, and clears the dirty state.
-  Write errors (denied, disk full, missing folder) surface as a sticky
-  notice with the reason.
+  Write errors (denied, disk full, missing folder) surface as a notice
+  with the reason (auto-hides after 3 s like every notice).
 - **No autosave.** The buffer lives in the panel only; see the dirty guard.
 
 ### 3.5 Unsaved-changes guard
@@ -205,7 +215,7 @@ narrow: one file at a time, plain text only, explicit saving, no network.
 | File over 4 MB | Notice with the size; refused before reading |
 | Folder path | Notice *That path is a folder, not a file* |
 | Missing file | Notice *File not found: \<path\>*; edited file (if any) untouched |
-| Access denied / disk full on save | Sticky notice with the reason; buffer stays dirty |
+| Access denied / disk full on save | Notice with the reason (auto-hides after 3 s); buffer stays dirty |
 | Native dialog unavailable (dev browser / host quirk) | Path-entry sheet fallback with sensible defaults |
 | User cancels native Save/Open dialog | Silent no-op; a queued switch (after Save) is abandoned, buffer stays dirty |
 | Unsaved buffer + close/open/new | Save / Discard / Cancel sheet; Cancel keeps everything |

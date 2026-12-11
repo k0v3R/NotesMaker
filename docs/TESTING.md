@@ -22,8 +22,9 @@ order; §1–§4 are the core.
 ## 1. Open paths (R1)
 
 - [ ] **Open** (folder icon, bottom-left on the start page) shows the
-      Windows file dialog; picking a `.txt` opens it, showing the file
-      name in the doc bar
+      Windows file dialog **listing supported text types only** (no
+      `.png`/`.docx`/`.exe` entries); picking a `.txt` opens it, showing
+      the file name in the doc bar
 - [ ] **Drag-and-drop** a text file onto the panel → it opens (if CEF does
       not expose `file.path`, the notice explains the Open alternative
       instead of failing silently)
@@ -55,19 +56,25 @@ order; §1–§4 are the core.
       the caret and follows the edits
 - [ ] **Save** writes the file (check on disk): same path/name, correct
       content, *Saved \<name\>* notice, dot clears
+- [ ] Notices (saved / errors) appear as a strip **directly above the
+      bottom bar** and **never shift** the doc bar, viewport or bottom
+      bar (nothing jumps when they appear/disappear); **every** notice —
+      saved confirmations and errors alike — **auto-hides after ~3 s**
 - [ ] A **CRLF** file (e.g. Notepad-saved `.txt`/`.srt`) stays CRLF after
       save; an **LF** file (`.md` from a Unix tool) stays LF
 - [ ] A **UTF-8 BOM** file keeps its BOM after save; a **UTF-16LE** file
       opens and re-saves as UTF-16LE
 - [ ] The Windows-1251 file from §2 re-saves as **UTF-8** and the notice
       says so; the status tooltip no longer claims Windows-1251
-- [ ] **Save as…** shows the Windows save dialog; saving
-      to `Documents\CepNotes\sub\deep.txt` creates the folders
+- [ ] **Save as…** shows the Windows save dialog with the name field
+      prefilled (**Untitled.txt** for a new note) and the type set to
+      **Text files (*.txt)** — not the name echoed into the type field;
+      saving to `Documents\CepNotes\sub\deep.txt` creates the folders
 - [ ] Save-as onto an **existing other file** asks Overwrite/Cancel;
       Cancel keeps both files intact; Save as onto the file's own path
       never prompts
-- [ ] A read-only target → sticky *Could not save* notice; buffer stays
-      dirty (dot remains)
+- [ ] A read-only target → *Could not save* notice; buffer stays dirty
+      (dot remains)
 
 ## 4. New notes & the dirty guard (R2, R3)
 
@@ -133,7 +140,9 @@ order; §1–§4 are the core.
 - [ ] **Status Bar** toggle: off hides the whole `Ln/Col | chars` status
       from the bottom bar (left of Aa); on shows it again; the choice
       persists
-- [ ] Long file → the editor scrollbar is thin and **square**; in Light
+- [ ] Long file → the editor scrollbar is thin and **square**, and hovering
+      it shows the **standard arrow cursor** (not the editor's text
+      I-beam); in Light
       theme the thumb darkens to stay visible
 - [ ] Close Premiere with a file open → reopen → the same file resumes;
       close it with **×** first → the start page resumes instead
@@ -162,7 +171,7 @@ Serve `com.cepnotes/` over any static server and open it in Chrome/Edge:
 - [ ] In DevTools console: `window.cep_node` exists and
       `cep_node.require('fs')` works (Premiere's embedded Node 12/14/17);
       no bare global `require` is used by the panel
-- [ ] `scripts\build-zxp.ps1` produces `dist\CepNotes-0.2.4.zxp`, passes the
+- [ ] `scripts\build-zxp.ps1` produces `dist\CepNotes-0.2.5.zxp`, passes the
       script's `-verify` check, and unpacks as a valid ZIP with the same
       files (and **no** `.debug`)
 

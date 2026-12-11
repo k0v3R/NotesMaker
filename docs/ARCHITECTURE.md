@@ -30,7 +30,7 @@ Premiere Pro
         ├── js/main.js        panel logic (vanilla ES2017)
         ├── js/CSInterface.js Adobe's official API wrapper (theming, dialogs)
         ├── cep_node          embedded Node (fs/path/os/buffer/child_process)
-        └── ExtendScript      File.openDialog / File.saveDialog (via evalScript)
+        └── ExtendScript      File.openDialog(filter) / new File(name).saveDlg(filter) (via evalScript)
 ```
 
 ## 2. Extension anatomy
@@ -56,11 +56,12 @@ visible and swaps its clusters by mode (`setControlsMode`):
 ```
 #app (column flex)
 ├── #doc-bar     (row 1, editor)      icon · name · dirty dot · spacer · ×
-├── #notice                           inline status line (saved / errors)
 ├── #viewport (position:relative)
 │   ├── #home    (start page)         #file-list rows (icon · name · path · pin);
 │   │                                 empty list → centered "No files yet."
 │   ├── #editor-wrap > textarea       the editing surface (appearance-themed)
+│   ├── #notice                       overlay strip pinned to the viewport bottom
+│   │                                 (above the bottom bar; never reflows layout)
 │   └── #modal-overlay                confirm sheet / path-entry sheet
 ├── #controls-row (bottom bar, always)
 │     start page: New · Open (left) — release button (right)
@@ -87,11 +88,11 @@ Single vanilla ES2017 module, no dependencies. Areas:
 | Encoding/EOL | `decodeBytes()`/`encodeText()` — UTF-16LE/UTF-8 BOM, strict-UTF-8 → Windows-1251 fallback; LF-canonical editor text, original EOL restored on write |
 | Session | `current` — the open file's `{path, name, ext, savedContent, encodingKind, bom, eol}`; dirty = editor text ≠ saved snapshot |
 | Files store | `getFiles/persistFiles/normalizeFiles` — `{path, name, pinned, openedAt}`; pinned first, most-recent rest, unpinned capped at 10 |
-| Save flows | `saveCurrent/writeCurrentTo/startSaveAs/handleSaveAsTarget` — native `File.saveDialog` first, path-sheet fallback, overwrite confirmation (§4) |
+| Save flows | `saveCurrent/writeCurrentTo/startSaveAs/handleSaveAsTarget` — native `new File(name).saveDlg(prompt, filter)` first (name preset + `*.txt`-style type), path-sheet fallback, overwrite confirmation (§4) |
 | Dirty guard | `guardUnsaved()` — one confirmation sheet for close/open/new; a cancelled Save-as abandons the queued switch |
 | Appearance | `applyAppearance()` — theme presets, Sans/Serif/Mono, font size 10–32, line spacing 1–3, [Word Wrap]/[Status Bar] toggles at the popover bottom, CSS vars on `#editor-wrap`; `applyWrap()`/`updateStatus()` render the toggles' effects |
 | Theming | `applyHostTheme()` via CSInterface — uniform chrome, live on `ThemeColorChanged` |
-| Host dialogs | `nativeOpenDialog/nativeSaveDialog` — ExtendScript `File.*Dialog` via `evalScript`; protocol `''` = cancelled, `null` = unavailable (fallback) |
+| Host dialogs | `nativeOpenDialog/nativeSaveDialog` — ExtendScript `File.openDialog(prompt, filter)` (supported extensions only) and `new File(name).saveDlg(prompt, filter)` (name preset + type) via `evalScript`; protocol `''` = cancelled, `null` = unavailable (fallback) |
 | Release popover | `toggleReleasePop()` (start page only) + `openAuthor()`/`openReleases()` — two plain links (author profile, releases page) opened in the default browser via `cep.util.openURLInDefaultBrowser`; no update check, no network from the panel |
 
 `CSInterface.js` is Adobe's wrapper over the CEP runtime's `window.cep` /
@@ -129,12 +130,12 @@ and the demo backend never think about `\r\n`.
 
 ```
 Save button
-  ├─ untitled ──────────────► startSaveAs ─► native File.saveDialog
+  ├─ untitled ──────────────► startSaveAs ─► native File(name).saveDlg
   │                                          └─ unavailable ─► path sheet
   │                                          └─ cancelled ───► abort (pending switch dropped)
   ├─ clean buffer ──────────► no-op (Save button disabled)
   └─ dirty, has path ───────► writeCurrentTo(path)
-                                   └─ err ─► sticky notice, stays dirty
+                                   └─ err ─► notice (auto-hides in 3 s), stays dirty
                                    └─ ok ─► snapshot := buffer, recents+resume, notice
 
 Save as… (target chosen)

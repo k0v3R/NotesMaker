@@ -140,6 +140,7 @@ try {
   const content = await ev(`document.getElementById('editor').value`);
   check('editor content loaded', content.includes('Shoot notes'), content.slice(0, 40));
   check('bottom bar visible in editor', await ev(`!document.getElementById('controls-row').classList.contains('hidden')`));
+  check('editor scrollbar uses the standard arrow cursor, not I-beam', await ev(`(() => { const e = document.getElementById('editor'); return getComputedStyle(e, '::-webkit-scrollbar').cursor === 'default' && getComputedStyle(e, '::-webkit-scrollbar-thumb').cursor === 'default' && getComputedStyle(e, '::-webkit-scrollbar-track').cursor === 'default'; })()`));
   check('save disabled when clean', await ev(`document.getElementById('btn-save').disabled === true`));
   await shot('editor.png');
 
@@ -157,10 +158,16 @@ try {
   await ev(`document.dispatchEvent(new KeyboardEvent('keydown', {key:'s', ctrlKey:true, bubbles:true, cancelable:true}))`);
   await sleep(200);
   check('Ctrl+S is NOT intercepted (still dirty)', await ev(`!document.getElementById('dirty-dot').classList.contains('hidden')`));
+  const layoutBefore = await ev(`(() => { const v = document.getElementById('viewport').getBoundingClientRect(); const c = document.getElementById('controls-row').getBoundingClientRect(); const d = document.getElementById('doc-bar').getBoundingClientRect(); return v.top + ',' + v.height + ',' + c.top + ',' + d.height; })()`);
   await ev(`document.getElementById('btn-save').click()`);
   await sleep(300);
   check('dirty cleared after Save button', await ev(`document.getElementById('dirty-dot').classList.contains('hidden')`));
   check('saved notice shown', (await ev(`document.getElementById('notice').textContent`)).includes('Saved shoot-notes.txt'));
+  const layoutAfter = await ev(`(() => { const v = document.getElementById('viewport').getBoundingClientRect(); const c = document.getElementById('controls-row').getBoundingClientRect(); const d = document.getElementById('doc-bar').getBoundingClientRect(); return v.top + ',' + v.height + ',' + c.top + ',' + d.height; })()`);
+  check('notice overlays without reflowing layout', layoutAfter === layoutBefore, { layoutBefore, layoutAfter });
+  check('notice pinned directly above the bottom bar', await ev(`(() => { const n = document.getElementById('notice'); const cs = getComputedStyle(n); const nr = n.getBoundingClientRect(); const cr = document.getElementById('controls-row').getBoundingClientRect(); const vr = document.getElementById('viewport').getBoundingClientRect(); return cs.position === 'absolute' && Math.abs(nr.bottom - cr.top) < 2 && Math.abs(nr.bottom - vr.bottom) < 2 && n.parentElement === document.getElementById('viewport'); })()`));
+  await sleep(3400);
+  check('notice auto-hides after ~3 seconds', await ev(`document.getElementById('notice').classList.contains('hidden')`));
   const savedDemo = await ev(`(JSON.parse(localStorage.getItem('cepnotes.demoFiles')||'{}'))['c:\\\\users\\\\demo\\\\documents\\\\cepnotes\\\\shoot-notes.txt']`);
   check('demo fs persisted edited text', typeof savedDemo === 'string' && savedDemo.includes('Edited line.'), savedDemo && savedDemo.slice(-30));
 
@@ -283,9 +290,19 @@ try {
   check('pin persists in store', pinnedNames.includes('voiceover.srt') && pinnedNames.includes('shoot-notes.txt'), pinnedNames);
   await shot('start-page-pinned.png');
 
-  // Tab inserts tab
+  // Scrollbar cursor: over the gutter -> standard arrow, over text -> text cursor (inline cleared)
   await ev(`document.querySelectorAll('.file-row')[0].click()`);
   await sleep(200);
+  await ev(`(() => { const e = document.getElementById('editor'); e.value = new Array(300).join('a long line of text for scrolling\\n'); e.dispatchEvent(new Event('input', {bubbles:true})); })()`);
+  await sleep(200);
+  check('editor has a vertical scrollbar with overflowing content', await ev(`document.getElementById('editor').clientWidth < document.getElementById('editor').offsetWidth`));
+  await ev(`(() => { const e = document.getElementById('editor'); const r = e.getBoundingClientRect(); e.dispatchEvent(new MouseEvent('mousemove', {bubbles:true, clientX: r.right - 3, clientY: r.top + 12})); })()`);
+  check('cursor over the scrollbar gutter is the standard arrow', (await ev(`document.getElementById('editor').style.cursor`)) === 'default');
+  await ev(`(() => { const e = document.getElementById('editor'); const r = e.getBoundingClientRect(); e.dispatchEvent(new MouseEvent('mousemove', {bubbles:true, clientX: r.left + 24, clientY: r.top + 12})); })()`);
+  check('cursor over the text area is restored (UA text cursor)', (await ev(`document.getElementById('editor').style.cursor`)) === '');
+
+  // Tab inserts tab
+  await ev(`(() => { const e = document.getElementById('editor'); e.value = 'x'; })()`);
   await ev(`(() => { const e = document.getElementById('editor'); e.focus(); e.setSelectionRange(0,0); e.dispatchEvent(new KeyboardEvent('keydown', {key:'Tab', bubbles:true, cancelable:true})); })()`);
   check('Tab inserted at caret', (await ev(`document.getElementById('editor').value`)).startsWith('\t'));
 

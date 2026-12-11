@@ -8,7 +8,7 @@ Open, create, edit and save text files — scripts, shot lists, subtitle
 drafts, voiceover notes — right inside the editing UI, without switching
 windows.
 
-[![Version](https://img.shields.io/badge/version-0.2.4-2d8ceb?style=flat-square)](https://github.com/k0v3R/CepNotes/releases)
+[![Version](https://img.shields.io/badge/version-0.2.5-2d8ceb?style=flat-square)](https://github.com/k0v3R/CepNotes/releases)
 [![CI](https://github.com/k0v3R/CepNotes/actions/workflows/ci.yml/badge.svg)](https://github.com/k0v3R/CepNotes/actions/workflows/ci.yml)
 [![License](https://img.shields.io/badge/license-MIT-2d8ceb?style=flat-square)](LICENSE)
 [![Platform](https://img.shields.io/badge/platform-Windows-0078D4?style=flat-square)](docs/INSTALL.md)

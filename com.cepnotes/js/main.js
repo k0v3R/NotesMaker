@@ -24,7 +24,7 @@
 
   /* Footer tag button tooltip: keep in sync with the manifest bundle
      version — tests/static-checks.py enforces it. */
-  var CURRENT_VERSION = '0.2.4';
+  var CURRENT_VERSION = '0.2.5';
   var AUTHOR_URL = 'https://github.com/k0v3R';
   var RELEASES_URL = 'https://github.com/k0v3R/CepNotes/releases';
 
@@ -53,13 +53,15 @@
 
   /* Plain-text extensions the panel will open/save (plus extension-less
      files, which text tools often produce). Everything else is rejected
-     before a single byte is read. */
-  var TEXT_EXTS = {
-    '': true, txt: true, text: true, md: true, markdown: true, log: true,
-    srt: true, vtt: true, cue: true, ass: true, csv: true, tsv: true,
-    json: true, xml: true, html: true, htm: true, ini: true, cfg: true,
-    conf: true, yaml: true, yml: true
-  };
+     before a single byte is read. The list also drives the native Open
+     dialog filter, so dialog and validator can never drift apart. */
+  var TEXT_EXT_LIST = [
+    'txt', 'text', 'md', 'markdown', 'log', 'srt', 'vtt', 'cue', 'ass',
+    'csv', 'tsv', 'json', 'xml', 'html', 'htm', 'ini', 'cfg', 'conf',
+    'yaml', 'yml'
+  ];
+  var TEXT_EXTS = { '': true };
+  TEXT_EXT_LIST.forEach(function (ext) { TEXT_EXTS[ext] = true; });
 
   var EXT_COLORS = {
     txt: '#2d8ceb', text: '#2d8ceb', '': '#2d8ceb',
@@ -153,14 +155,20 @@
 
   // ------------------------------------------------------------------- notices
 
+  /* Every notice auto-hides after 3 seconds — no exceptions. The former
+     "sticky" flag is accepted but ignored, so existing call sites (errors
+     used to pass sticky=true) keep working unchanged. */
+  var NOTICE_TIMEOUT_MS = 3000;
+
   function showNotice(message, sticky, info) {
     notice.textContent = message;
     notice.classList.toggle('notice-info', !!info);
     notice.classList.remove('hidden');
     if (noticeTimer) { clearTimeout(noticeTimer); noticeTimer = null; }
-    if (!sticky) {
-      noticeTimer = setTimeout(function () { notice.classList.add('hidden'); }, 4000);
-    }
+    noticeTimer = setTimeout(function () {
+      notice.classList.add('hidden');
+      noticeTimer = null;
+    }, NOTICE_TIMEOUT_MS);
   }
 
   function hideNotice() {
@@ -663,6 +671,18 @@
     btnExternal.disabled = !current || !current.path;
   }
 
+  /* Cursor over the editor's own scrollbar: Blink/CEF derives the cursor
+     there from the textarea element itself (text I-beam), and ignores
+     `cursor` set on the ::-webkit-scrollbar pseudo-elements. So track
+     the pointer: beyond clientWidth/clientHeight is the scrollbar
+     gutter — swap the element cursor to the standard arrow there, and
+     restore the normal text cursor everywhere else. */
+  function onEditorMouseMove(event) {
+    var overBar = event.offsetX > editor.clientWidth ||
+                  event.offsetY > editor.clientHeight;
+    editor.style.cursor = overBar ? 'default' : '';
+  }
+
   function updateDocBar() {
     if (!current) { return; }
     docIcon.innerHTML = fileIconSvg(current.ext);
@@ -906,8 +926,31 @@
     cb(result || '');
   }
 
+  /* Windows filter expression for the Open dialog: ONE description
+     followed by every supported pattern, semicolon-separated
+     ("Text files:*.txt;*.md;*.srt;…") — the dialog then shows a single
+     clean "Text files (*.txt;*.md;…)" entry covering supported files
+     only. (Repeating "Text files:" per extension would leak those words
+     into the pattern list — seen in Premiere as a mangled entry.) */
+  function textFileFilter() {
+    var patterns = [];
+    for (var i = 0; i < TEXT_EXT_LIST.length; i++) {
+      patterns.push('*.' + TEXT_EXT_LIST[i]);
+    }
+    return 'Text files:' + patterns.join(';');
+  }
+
+  /* Save dialog type entry for the suggested name's extension
+     (Untitled.txt defaults to *.txt). */
+  function saveDialogFilter(defaultName) {
+    var ext = extOf(defaultName);
+    if (!ext || !hasOwn(TEXT_EXTS, ext)) { ext = 'txt'; }
+    return 'Text files:*.' + ext;
+  }
+
   function nativeOpenDialog(cb) {
-    var script = '(function(){try{var f=File.openDialog("Open a text file");' +
+    var script = '(function(){try{var f=File.openDialog("Open a text file","' +
+      escapeForScriptString(textFileFilter()) + '");' +
       'if(!f||!f.fsName)return "";return f.fsName;}catch(e){return "ERR:"+e.message;}})()';
     evalScript(script, function (result) {
       if (result === null) { cb(null); return; }
@@ -916,9 +959,14 @@
   }
 
   function nativeSaveDialog(defaultName, cb) {
-    var script = '(function(){try{var f=File.saveDialog("Save as","' +
+    // File.saveDialog(prompt, filter) takes a FILTER as its 2nd argument —
+    // passing a file name there puts it into the dialog's "type" field
+    // instead of the name field. The instance form saveDlg() is the one
+    // that presets the file name: new File(name).saveDlg(prompt, filter).
+    var script = '(function(){try{var f=new File("' +
       escapeForScriptString(defaultName) + '");' +
-      'if(!f||!f.fsName)return "";return f.fsName;}catch(e){return "ERR:"+e.message;}})()';
+      'var r=f.saveDlg("Save as","' + escapeForScriptString(saveDialogFilter(defaultName)) + '");' +
+      'if(!r||!r.fsName)return "";return r.fsName;}catch(e){return "ERR:"+e.message;}})()';
     evalScript(script, function (result) {
       if (result === null) { cb(null); return; }
       nativeResult(result, cb);
@@ -1451,6 +1499,8 @@
 
     // Editor: dirty state + caret position follow every edit and move.
     editor.addEventListener('input', function () { updateDirtyUi(); updateStatus(); });
+    editor.addEventListener('mousemove', onEditorMouseMove);
+    editor.addEventListener('mouseleave', function () { editor.style.cursor = ''; });
     editor.addEventListener('click', updateStatus);
     editor.addEventListener('keyup', updateStatus);
     editor.addEventListener('select', updateStatus);
