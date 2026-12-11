@@ -38,7 +38,7 @@ files on disk, edited in place, with the recents list one click away.
 
 | | Feature | What you get |
 |---|---|---|
-| 📝 | **Real text files** | Open any plain-text file by path, browse dialog, or drag-and-drop; create new notes in the panel. `.txt .md .srt .vtt .cue .log .csv .json .xml` and friends (≤ 4 MB). |
+| 📝 | **Real text files** | Open any plain-text file via the browse dialog (supported types only), drag-and-drop, or a typed path; create new notes in the panel. `.txt .md .srt .vtt .cue .log .csv .json .xml` and friends (≤ 4 MB). |
 | 🕐 | **Start page with recents & pins** | Last 10 unpinned files, most recent first; pinned files never expire and stay on top. Hover a row for **×** (remove from recents — the file is untouched) and **★** (pin). |
 | 💾 | **Honest saving** | Explicit save from the toolbar; unsaved changes are marked with a dot and guarded — closing, opening or creating over a dirty buffer asks first. Line endings (CRLF/LF), UTF-8 BOM and UTF-16LE are preserved; legacy Windows-1251 files open correctly and are re-saved as UTF-8 with a notice. |
 | 🎨 | **Editor appearance** | The Docs Viewer **Aa** model: Dark (default) / Light / Sepia themes, Sans / Serif / Mono fonts, Word Wrap + Status Bar toggles, font size 10–32 px, line spacing 1–3 — applied live, persisted between sessions. |
@@ -181,7 +181,7 @@ See [docs/PRIVACY.md](docs/PRIVACY.md) for the exact local-state inventory.
 ├── scripts/               # install / uninstall / ZXP build (PowerShell)
 ├── tests/                 # automated tests (static checks + browser CDP suites)
 ├── docs/                  # documentation set + screenshots
-└── .github/               # issue/PR templates, CI, social preview
+└── .github/               # issue/PR templates, CI
 ```
 
 ## Contributing

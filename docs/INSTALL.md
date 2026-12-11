@@ -99,8 +99,9 @@ self-signed** cert (it is in the public repository). Override it with
 `-CertPassword <pw>` if you do not want the default. A self-signed cert is
 not a user-data secret; it only signs the package.
 
-Note: the signer writes `mimetype` and `META-INF/` into the *source* folder
-while signing — they are git-ignored and excluded from installs. No `-tsa`
+Note: the script signs a **staging copy** in `%TEMP%`, so the signer's
+`mimetype`/`META-INF/` leftovers land there, never in the source folder
+(they are git-ignored anyway, for manual signing runs). No `-tsa`
 timestamp is applied: ZXPSignCmd 4.1.103 aborts signing when the timestamp
 step fails, and a self-signed personal cert does not need one.
 

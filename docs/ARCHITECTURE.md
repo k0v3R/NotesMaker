@@ -12,7 +12,7 @@ browser, the **Chromium Embedded Framework (CEF)**. Premiere Pro ships:
 |---|---|---|---|
 | 14.4 (2020) | 10 | 76 | 12 |
 | 15.4 (2021) | 11 / 11.1 | 88 | 14 |
-| 22–25 | 12 | 99 | 17 |
+| 22–26 | 12 | 99 | 17 |
 
 The extension is plain HTML/CSS/JS loaded from disk — no bundler, no npm, no
 third-party binaries. The panel **uses Premiere's embedded Node runtime**

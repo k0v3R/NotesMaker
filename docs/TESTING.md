@@ -16,8 +16,9 @@ order; §1–§4 are the core.
       Open** icons at the left edge, the **release (tag) button** at the
       right edge; with a file open the doc bar (icon + name + dirty dot
       right of the name + ×) appears on top and the bottom bar swaps to
-      save · save-as · external · status | release | Aa — **no New/Open
-      buttons in the editor's bottom bar** (they live on the start page)
+      save · save-as · external · status | Aa — **no New/Open and no
+      release button in the editor's bottom bar** (they live on the
+      start page)
 
 ## 1. Open paths (R1)
 
@@ -31,8 +32,9 @@ order; §1–§4 are the core.
 - [ ] In the fallback path sheet (dev browser / host dialog unavailable):
       a full path opens; a path wrapped in quotes also works; a bare name
       (`notes.txt`) opens/saves inside `%USERPROFILE%\Documents\CepNotes`
-- [ ] Open a **`.srt`**, a **`.md`** and an extension-less file → all open,
-      each with its colored icon
+- [ ] Open a **`.srt`** and a **`.md`** via the dialog → both open, each
+      with its colored icon (extension-less files open via the path
+      sheet / drag-and-drop — the dialog filter lists extensions only)
 
 ## 2. Rejection & encoding guards (R1, §4)
 
@@ -140,10 +142,9 @@ order; §1–§4 are the core.
 - [ ] **Status Bar** toggle: off hides the whole `Ln/Col | chars` status
       from the bottom bar (left of Aa); on shows it again; the choice
       persists
-- [ ] Long file → the editor scrollbar is thin and **square**, and hovering
-      it shows the **standard arrow cursor** (not the editor's text
-      I-beam); in Light
-      theme the thumb darkens to stay visible
+- [ ] Long file → the editor scrollbar is thin and **square**, and
+      hovering it shows the **standard arrow cursor** (not the editor's
+      text I-beam); in the Light theme the thumb darkens to stay visible
 - [ ] Close Premiere with a file open → reopen → the same file resumes;
       close it with **×** first → the start page resumes instead
 - [ ] **External** button opens the file in its default Windows app
@@ -171,7 +172,7 @@ Serve `com.cepnotes/` over any static server and open it in Chrome/Edge:
 - [ ] In DevTools console: `window.cep_node` exists and
       `cep_node.require('fs')` works (Premiere's embedded Node 12/14/17);
       no bare global `require` is used by the panel
-- [ ] `scripts\build-zxp.ps1` produces `dist\CepNotes-0.2.5.zxp`, passes the
+- [ ] `scripts\build-zxp.ps1` produces `dist\CepNotes-<version>.zxp`, passes the
       script's `-verify` check, and unpacks as a valid ZIP with the same
       files (and **no** `.debug`)
 
@@ -189,16 +190,20 @@ node tests\node-backend-test.mjs            # Node backend via a cep_node shim: 
 ```
 
 - `tests/static-checks.py` — the CI gate: manifest/`.debug` XML, version
-  consistency across manifest/build script/CHANGELOG/index/README/SPEC,
-  screenshot presence, CSInterface header, no `?.`/`??`, every
-  `getElementById` target present in `index.html` (no duplicate ids),
-  referenced resources exist, and every relative markdown link resolves.
+  consistency across manifest/build script/CHANGELOG/index/README/SPEC/
+  `main.js` `CURRENT_VERSION`, screenshot presence, CSInterface header,
+  no `?.`/`??`, notice timeout (3000 ms) and dialog-construction guards,
+  scrollbar cursor rules, every `getElementById` target present in
+  `index.html` (no duplicate ids), referenced resources exist, and every
+  relative markdown link resolves.
 - `tests/browser-test.mjs` — serves the panel locally and drives headless
   Edge/Chrome via CDP: open/edit/save against the demo filesystem,
   dirty guard (incl. Escape), recents/pins, Aa popover (themes, fonts,
-  font size, line spacing, Word Wrap/Status Bar toggles), path pipeline
-  (relative/quoted/invalid/missing), Tab insertion. It also regenerates
-  the screenshots in `docs/screenshots/` — commit them if they changed.
+  font size, line spacing, Word Wrap/Status Bar toggles), notice overlay
+  (position, no reflow, 3 s auto-hide), scrollbar cursor swap, path
+  pipeline (relative/quoted/invalid/missing), release popover links,
+  centred empty state, Tab insertion. It also regenerates the
+  screenshots in `docs/screenshots/` — commit them if they changed.
 - `tests/node-backend-test.mjs` — injects a callback-style `cep_node`
   shim before load so the real Node backend branch runs end-to-end:
   UTF-8 BOM / Windows-1251 → UTF-8 / UTF-16LE round-trips, CRLF/LF

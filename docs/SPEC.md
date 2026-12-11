@@ -74,7 +74,7 @@ narrow: one file at a time, plain text only, explicit saving, no network.
 ### 3.2 Reading: encoding and line endings
 - Bytes are decoded as **UTF-16LE** (BOM), **UTF-8** (BOM honored), or —
   when strict UTF-8 decoding fails — **Windows-1251** (legacy Russian
-  text/subtitle files). The detected encoding is shown in the caret
+  text/subtitle files). The detected encoding is shown in the bottom-bar
   status tooltip when it is not plain UTF-8.
 - The editor works with LF-canonical text; the file's dominant line ending
   style is detected (`CRLF` if any CRLF is present, else `LF`) and
@@ -191,8 +191,8 @@ narrow: one file at a time, plain text only, explicit saving, no network.
   break the host. Every action is a toolbar button.
 - What remains is basic input behavior, not shortcuts: **Enter** submits
   the path sheet, **Escape** closes the modal sheets (cancelling their
-  pending action) or the Aa popover, and **Tab** in the editor inserts a
-  tab at the caret.
+  pending action) or either popover (Aa / release), and **Tab** in the
+  editor inserts a tab at the caret.
 
 ### 3.11 Release button & links
 - On the **start page only**, the bottom bar's right side holds a
