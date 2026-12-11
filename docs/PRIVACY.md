@@ -21,7 +21,7 @@ opt out of.
 |---|---|
 | `cepnotes.files` | Recent files: path, name, pinned flag, opened timestamp (last 10 unpinned + all pinned) |
 | `cepnotes.lastFile` | Path of the file to resume on panel open |
-| `cepnotes.appearance` | Editor theme/font/size/line-spacing settings |
+| `cepnotes.appearance` | Editor theme/font/size/line-spacing and status-toggle settings |
 | `cepnotes.wrap` | Word-wrap on/off |
 | `cepnotes.demoFiles`, `cepnotes.demoSeeded` | **Dev browser only** — the demo filesystem used when the panel runs outside Premiere (never set inside Premiere) |
 

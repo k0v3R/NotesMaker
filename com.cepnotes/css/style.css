@@ -64,8 +64,8 @@ html, body {
 }
 
 /* The controls bar sits at the BOTTOM of the panel: separator on top.
-   Left cluster (new · open · save · save-as · external) and right cluster
-   (Wrap · Aa) hug the edges; font size lives in the Aa popover. */
+   Left cluster (save · save-as · external) and the Aa button at the right
+   hug the edges; wrap/font-size/status toggles live in the Aa popover. */
 #controls-row {
   position: relative;
   border-bottom: 0;
@@ -147,18 +147,6 @@ button:disabled:hover { background: transparent; }
 
 /* ----------------------------------------------------- editor controls bar */
 
-#btn-wrap {
-  width: auto;
-  padding: 0 7px;
-  font-size: 11px;
-}
-
-#btn-wrap.active {
-  color: #fff;
-  background: var(--accent);
-  border-color: var(--accent);
-}
-
 #btn-appearance {
   width: auto;
   padding: 0 5px;
@@ -175,6 +163,9 @@ button:disabled:hover { background: transparent; }
   right: 6px;
   bottom: 40px;
   z-index: 10;
+  /* Short panels: the popover scrolls instead of spilling off the top. */
+  max-height: calc(100% - 48px);
+  overflow-y: auto;
   min-width: 180px;
   padding: 8px 10px 10px;
   background: var(--bg-toolbar);
@@ -233,6 +224,10 @@ button:disabled:hover { background: transparent; }
   color: #fff;
 }
 
+/* On/Off toggles (word wrap · line/column · total characters): one
+   full-width button per row; the accent .active state means "On". */
+.toggle-btn { width: 100%; }
+
 /* Font-size and line-spacing rows: − value + (value is the reset button) */
 .seg-btn.line-step { padding: 0; }
 
@@ -258,7 +253,9 @@ button:disabled:hover { background: transparent; }
 #doc-icon svg { width: 16px; height: 16px; }
 
 #doc-title {
-  flex: 1;
+  /* Sizes to the name (ellipsis when too long) so the dirty dot sits
+     immediately right of the file name; a spacer pushes the status right. */
+  flex: 0 1 auto;
   min-width: 0;
   overflow: hidden;
   white-space: nowrap;
@@ -267,17 +264,16 @@ button:disabled:hover { background: transparent; }
   user-select: none;
 }
 
-/* Unsaved-changes dot next to the file name. */
+/* Unsaved-changes dot immediately right of the file name. */
 #dirty-dot {
   flex: none;
   width: 7px;
   height: 7px;
-  margin-right: 2px;
   border-radius: 50%;
   background: var(--accent);
 }
 
-/* Caret position (Ln/Col): dim, never selectable chrome. */
+/* Status: caret position (Ln/Col) and/or total characters — dim chrome. */
 #doc-status {
   flex: none;
   color: var(--fg-dim);

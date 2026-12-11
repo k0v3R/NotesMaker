@@ -81,8 +81,6 @@
   var notice = document.getElementById('notice');
   var controlsRow = document.getElementById('controls-row');
   var appEl = document.getElementById('app');
-  var btnNew = document.getElementById('btn-new');
-  var btnOpen = document.getElementById('btn-open');
   var btnSave = document.getElementById('btn-save');
   var btnSaveAs = document.getElementById('btn-saveas');
   var btnExternal = document.getElementById('btn-external');
@@ -90,6 +88,8 @@
   var btnFontLabel = document.getElementById('btn-font-label');
   var btnFontIn = document.getElementById('btn-font-in');
   var btnWrap = document.getElementById('btn-wrap');
+  var btnShowCaret = document.getElementById('btn-show-caret');
+  var btnShowCount = document.getElementById('btn-show-count');
   var btnAppearance = document.getElementById('btn-appearance');
   var appearancePop = document.getElementById('appearance-pop');
   var btnLineDown = document.getElementById('line-down');
@@ -662,7 +662,13 @@
     var before = value.slice(0, caret);
     var line = before.split('\n').length;
     var col = caret - before.lastIndexOf('\n');
-    docStatus.textContent = 'Ln ' + line + ', Col ' + col;
+    // Status parts follow the Aa toggles: Ln/Col and/or the total count.
+    var parts = [];
+    if (appearance.showCaret) { parts.push('Ln ' + line + ', Col ' + col); }
+    if (appearance.showCount) {
+      parts.push(value.length + (value.length === 1 ? ' char' : ' chars'));
+    }
+    docStatus.textContent = parts.join(' · ');
     var lines = value.split('\n').length;
     docStatus.title = lines + (lines === 1 ? ' line' : ' lines') + ' · ' +
       value.length + ' characters' +
@@ -1118,7 +1124,10 @@
       theme: theme,
       font: font,
       fontSize: Math.min(FONT_MAX, Math.max(FONT_MIN, fontSize)),
-      lineHeight: lineHeight
+      lineHeight: lineHeight,
+      // Status-line toggles (Aa popover): shown by default.
+      showCaret: a.showCaret !== false,
+      showCount: a.showCount !== false
     };
   }
 
@@ -1194,7 +1203,29 @@
     for (var j = 0; j < segs.length; j++) {
       segs[j].classList.toggle('active', segs[j].getAttribute('data-font') === appearance.font);
     }
+    updateToggleUi(btnShowCaret, appearance.showCaret);
+    updateToggleUi(btnShowCount, appearance.showCount);
     updateLineUi();
+  }
+
+  /* On/Off toggle buttons in the Aa popover (accent-filled = On). */
+  function updateToggleUi(btn, on) {
+    btn.textContent = on ? 'On' : 'Off';
+    btn.classList.toggle('active', !!on);
+  }
+
+  function setShowCaret(on) {
+    appearance.showCaret = !!on;
+    store('appearance', appearance);
+    renderAppearanceUi();
+    updateStatus();
+  }
+
+  function setShowCount(on) {
+    appearance.showCount = !!on;
+    store('appearance', appearance);
+    renderAppearanceUi();
+    updateStatus();
   }
 
   function toggleAppearancePop(show) {
@@ -1207,7 +1238,7 @@
   function applyWrap() {
     editor.setAttribute('wrap', wrap ? 'soft' : 'off');
     editorWrap.setAttribute('data-wrap', wrap ? 'soft' : 'off');
-    btnWrap.classList.toggle('active', wrap);
+    updateToggleUi(btnWrap, wrap);
     btnWrap.title = wrap ? 'Word wrap on — click to scroll horizontally' : 'Word wrap off — click to wrap lines';
   }
 
@@ -1344,8 +1375,6 @@
     btnBrowse.addEventListener('click', browseOpen);
     btnCloseDoc.addEventListener('click', requestClose);
 
-    btnNew.addEventListener('click', function () { requestNew(); });
-    btnOpen.addEventListener('click', browseOpen);
     btnSave.addEventListener('click', function () { saveCurrent(null); });
     btnSaveAs.addEventListener('click', function () { startSaveAs(null); });
     btnExternal.addEventListener('click', openInDefaultEditor);
@@ -1354,6 +1383,8 @@
     btnFontOut.addEventListener('click', function () { setFontSize(appearance.fontSize - 1); });
     btnFontLabel.addEventListener('click', function () { setFontSize(FONT_DEFAULT); });
     btnWrap.addEventListener('click', function () { setWrap(!wrap); });
+    btnShowCaret.addEventListener('click', function () { setShowCaret(!appearance.showCaret); });
+    btnShowCount.addEventListener('click', function () { setShowCount(!appearance.showCount); });
 
     btnLineUp.addEventListener('click', function () { setLineHeight(appearance.lineHeight + LINE_STEP); });
     btnLineDown.addEventListener('click', function () { setLineHeight(appearance.lineHeight - LINE_STEP); });

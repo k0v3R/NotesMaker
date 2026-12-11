@@ -8,7 +8,7 @@ Open, create, edit and save text files — scripts, shot lists, subtitle
 drafts, voiceover notes — right inside the editing UI, without switching
 windows.
 
-[![Version](https://img.shields.io/badge/version-0.1.2-2d8ceb?style=flat-square)](https://github.com/k0v3R/CepNotes/releases)
+[![Version](https://img.shields.io/badge/version-0.2.0-2d8ceb?style=flat-square)](https://github.com/k0v3R/CepNotes/releases)
 [![CI](https://github.com/k0v3R/CepNotes/actions/workflows/ci.yml/badge.svg)](https://github.com/k0v3R/CepNotes/actions/workflows/ci.yml)
 [![License](https://img.shields.io/badge/license-MIT-2d8ceb?style=flat-square)](LICENSE)
 [![Platform](https://img.shields.io/badge/platform-Windows-0078D4?style=flat-square)](docs/INSTALL.md)
@@ -41,7 +41,7 @@ files on disk, edited in place, with the recents list one click away.
 | 📝 | **Real text files** | Open any plain-text file by path, browse dialog, or drag-and-drop; create new notes in the panel. `.txt .md .srt .vtt .cue .log .csv .json .xml` and friends (≤ 4 MB). |
 | 🕐 | **Start page with recents & pins** | Last 10 unpinned files, most recent first; pinned files never expire and stay on top. Hover a row for **×** (remove from recents — the file is untouched) and **★** (pin). |
 | 💾 | **Honest saving** | Explicit save from the toolbar; unsaved changes are marked with a dot and guarded — closing, opening or creating over a dirty buffer asks first. Line endings (CRLF/LF), UTF-8 BOM and UTF-16LE are preserved; legacy Windows-1251 files open correctly and are re-saved as UTF-8 with a notice. |
-| 🎨 | **Editor appearance** | The Docs Viewer **Aa** model: Dark (default) / Light / Sepia themes, Sans / Serif / Mono fonts, font size 10–32 px, line spacing 1–3 — applied live to the editing surface, persisted between sessions. |
+| 🎨 | **Editor appearance** | The Docs Viewer **Aa** model: Dark (default) / Light / Sepia themes, Sans / Serif / Mono fonts, word-wrap and Ln/Col + character-count toggles, font size 10–32 px, line spacing 1–3 — applied live, persisted between sessions. |
 | 🧭 | **Premiere look** | Panel chrome auto-matches the host theme (uniform surfaces); the editor scrollbar is thin and square like Premiere's. Word wrap toggle, `Ln/Col` caret position, one-click open in the system editor. |
 | 🔒 | **Zero network** | No requests, no accounts, no telemetry. The panel only ever touches files you point it at, through Premiere's embedded Node runtime. |
 | 📦 | **Zero dependencies** | Pure HTML/CSS/JS on CEP's built-in Chromium. No npm, no bundler, no native binaries. |
@@ -98,8 +98,9 @@ UI works on real files).*
 4. Closing, opening or creating while the buffer is dirty asks
    **Save / Discard / Cancel** first — nothing is lost silently.
 5. The **Aa** popover switches the editing surface between Dark / Light /
-   Sepia, Sans / Serif / Mono, and line spacing 1–3; `A−`/`A+`
-   set the font size. **Wrap** toggles word wrap.
+   Sepia, Sans / Serif / Mono, the word-wrap and Ln/Col + character-count
+   toggles, `A−`/`A+` font size, and line spacing 1–3. New/Open live on
+   the start page — close the file (×) to get back there.
 6. Pin the files you always need — they stay on the start page no matter
    how many others you open. On reopen the panel resumes the last file.
 

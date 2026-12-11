@@ -55,16 +55,16 @@ and the document bar (editor); the bottom bar exists only in editor mode:
 ```
 #app (column flex)
 ├── #address-row (row 1, home mode)   new · path input · Open · browse
-├── #doc-bar     (row 1, editor)      file icon · name · dirty dot · Ln/Col · ×
+├── #doc-bar     (row 1, editor)      icon · name · dirty dot · spacer · Ln/Col · chars · ×
 ├── #notice                           inline status line (saved / errors)
 ├── #viewport (position:relative)
 │   ├── #home    (start page)         #file-list rows (icon · name · path · pin) · hint
 │   ├── #editor-wrap > textarea       the editing surface (appearance-themed)
 │   └── #modal-overlay                confirm sheet / path-entry sheet
 ├── #controls-row (bottom bar, editor only)
-│     new · open · save · save-as · external — Wrap · Aa
-└── #appearance-pop (editor only)     theme swatches · Sans/Serif/Mono · font size · line spacing
-                                      (equal-column grid rows filling the width)
+│     save · save-as · external — Aa
+└── #appearance-pop (editor only)     theme swatches · Sans/Serif/Mono · wrap/LnCol/chars toggles
+                                      font size · line spacing (rows fill the width)
 ```
 
 Theming: CSS custom properties (`--bg`, `--fg`, `--accent`, …) re-skinned by
@@ -86,7 +86,7 @@ Single vanilla ES2017 module, no dependencies. Areas:
 | Files store | `getFiles/persistFiles/normalizeFiles` — `{path, name, pinned, openedAt}`; pinned first, most-recent rest, unpinned capped at 10 |
 | Save flows | `saveCurrent/writeCurrentTo/startSaveAs/handleSaveAsTarget` — native `File.saveDialog` first, path-sheet fallback, overwrite confirmation (§4) |
 | Dirty guard | `guardUnsaved()` — one confirmation sheet for close/open/new; a cancelled Save-as abandons the queued switch |
-| Appearance | `applyAppearance()` — theme presets, Sans/Serif/Mono, font size 10–32, line spacing 1–3, CSS vars on `#editor-wrap`; `applyWrap()` for word wrap |
+| Appearance | `applyAppearance()` — theme presets, Sans/Serif/Mono, font size 10–32, line spacing 1–3, wrap + Ln/Col/count toggles, CSS vars on `#editor-wrap`; `applyWrap()`/`updateStatus()` render the toggles' effects |
 | Theming | `applyHostTheme()` via CSInterface — uniform chrome, live on `ThemeColorChanged` |
 | Host dialogs | `nativeOpenDialog/nativeSaveDialog` — ExtendScript `File.*Dialog` via `evalScript`; protocol `''` = cancelled, `null` = unavailable (fallback) |
 
@@ -155,7 +155,7 @@ All state is in the extension's CEP localStorage profile (per-user, on disk):
 |---|---|
 | `cepnotes.files` | JSON array of `{ path, name, pinned, openedAt }`; pinned first, most-recent rest, unpinned capped at 10 |
 | `cepnotes.lastFile` | path of the file to resume on panel open (cleared by ×/close and by creating an untitled note) |
-| `cepnotes.appearance` | editor settings `{ theme, font, fontSize, lineHeight }`, defaults `{ dark, sans, 12, 1.5 }` |
+| `cepnotes.appearance` | editor settings `{ theme, font, fontSize, lineHeight, showCaret, showCount }`, defaults `{ dark, sans, 12, 1.5, true, true }` |
 | `cepnotes.wrap` | word-wrap boolean (default on) |
 | `cepnotes.demoFiles`, `cepnotes.demoSeeded` | dev-browser demo filesystem only (never set in Premiere) |
 

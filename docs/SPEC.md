@@ -1,6 +1,6 @@
 # Functional Specification — Cep Notes
 
-Version: 0.1.2 · Status: implemented · Panel ID: `com.cepnotes.panel`
+Version: 0.2.0 · Status: implemented · Panel ID: `com.cepnotes.panel`
 
 ## 1. Purpose
 
@@ -25,10 +25,10 @@ narrow: one file at a time, plain text only, explicit saving, no network.
 ### 2.2 Also included (per product decision)
 | # | Requirement |
 |---|---|
-| N1 | Bottom control bar (editor open only): new · open · save · save-as · open-in-system-editor (left) · word wrap · appearance (Aa) (right); font size lives in the Aa popover, above line spacing |
+| N1 | Bottom control bar (editor open only): save · save-as · open-in-system-editor (left) · appearance (Aa) (right); word wrap, the status toggles and font size live in the Aa popover |
 | N2 | Uniform surface palette for chrome: toolbars and page share one host-matched background ([ADR-0001](adr/ADR-0001-filesystem-via-embedded-node.md)) |
 | N3 | Local debug install script + signed ZXP build script |
-| N4 | Caret position (`Ln/Col`) in the document bar; `Tab` inserts a tab; resume of the last open file on panel reopen |
+| N4 | Caret position (`Ln/Col`) and total character count in the document bar (each toggleable in the Aa popover); `Tab` inserts a tab; resume of the last open file on panel reopen |
 
 ### 2.3 Out of scope
 - Rich/binary formats (.docx, .pdf, images) — plain text only, enforced by an extension allow-list and a binary-content check
@@ -77,11 +77,15 @@ narrow: one file at a time, plain text only, explicit saving, no network.
   inserts a tab character at the caret (selection is replaced); spellcheck
   is off (the panel has no dictionary worth trusting for multilingual notes).
 - The document bar shows a type-colored file icon, the **file name**, a
-  blue dot while there are unsaved changes, **`Ln …, Col …`** caret
-  position (tooltip: total lines/characters and non-UTF-8 source encoding),
-  and **×** to close back to the start page.
-- **Word wrap** (bottom bar, on by default, persisted) switches between
-  wrapped lines and a horizontally scrolling long-line mode.
+  blue dot **immediately right of the name** while there are unsaved
+  changes, then (right-aligned) the status parts enabled in the Aa
+  popover: **`Ln …, Col …`** caret position and/or the **total character
+  count** to its right (tooltip: total lines/characters and non-UTF-8
+  source encoding), and **×** to close back to the start page.
+- **Word wrap** (Aa popover toggle above font size, on by default,
+  persisted) switches between wrapped lines and a horizontally scrolling
+  long-line mode. New/Open are **not** in the editor's bottom bar — they
+  live on the start page; close the file (×) to get back there.
 - The bottom bar appears only while a file is open; the start page has no
   controls strip.
 
@@ -140,10 +144,13 @@ narrow: one file at a time, plain text only, explicit saving, no network.
 - Mirrors the Docs Viewer reading appearance, applied to the editing
   surface only (chrome keeps the host palette): **Theme** — Dark (default),
   Light, Sepia fixed presets (background/foreground/scrollbar colors);
-  **Font** — Sans (default), Serif (Georgia), Mono (Consolas); **font
-  size** 10–32 px in 1 px steps (default 12, `A−/label/A+` in the Aa
-  popover above line spacing, label resets); **line spacing** 1–3 in
-  0.25 steps (default 1.5, `−`/value/`+` in the Aa popover, value resets).
+  **Font** — Sans (default), Serif (Georgia), Mono (Consolas); three
+  On/Off toggles above font size: **Word wrap** (default On), **Line/column**
+  (default On — the `Ln/Col` status part), **Total characters** (default
+  On — the character-count status part right of Ln/Col); **font size**
+  10–32 px in 1 px steps (default 12, `A−/label/A+` in the Aa popover above
+  line spacing, label resets); **line spacing** 1–3 in 0.25 steps
+  (default 1.5, `−`/value/`+` in the Aa popover, value resets).
 - The popover closes on any click outside it, on the modal sheets, and on
   Escape. Settings persist under `cepnotes.appearance` and apply to every
   file. The editor scrollbar follows the active theme (thin, square).

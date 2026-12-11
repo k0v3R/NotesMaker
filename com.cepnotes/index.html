@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <title>Cep Notes</title>
-  <link rel="stylesheet" href="css/style.css?v=012">
+  <link rel="stylesheet" href="css/style.css?v=020">
 </head>
 <body>
   <div id="app">
@@ -30,11 +30,13 @@
       </button>
     </div>
 
-    <!-- Row 1, editor mode: file icon · name · dirty dot · caret position · × -->
+    <!-- Row 1, editor mode: icon · name · dirty dot (right next to the name) ·
+         spacer · status (Ln/Col · chars) · × -->
     <div class="toolbar hidden" id="doc-bar">
       <span id="doc-icon" aria-hidden="true"></span>
       <div id="doc-title"></div>
       <span id="dirty-dot" class="hidden" title="Unsaved changes" aria-hidden="true"></span>
+      <span class="spacer"></span>
       <span id="doc-status" title=""></span>
       <button id="btn-close-doc" type="button" title="Close file"
               aria-label="Close file">
@@ -91,16 +93,10 @@
       </div>
     </div>
 
-    <!-- Bottom bar (editor mode only): new · open · save · save-as ·
-         open-in-system-editor (left) · word wrap · Aa (right).
-         Font size lives in the Aa popover, above line spacing. -->
+    <!-- Bottom bar (editor mode only): save · save-as · open-in-system-editor
+         (left) · Aa (right). New/Open live on the start page; word wrap,
+         font size and the status toggles live in the Aa popover. -->
     <div class="toolbar hidden" id="controls-row">
-      <button id="btn-new" type="button" title="New note" aria-label="New note">
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="12" y1="18" x2="12" y2="12"/><line x1="9" y1="15" x2="15" y2="15"/></svg>
-      </button>
-      <button id="btn-open" type="button" title="Open a file…" aria-label="Open a file">
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"/></svg>
-      </button>
       <button id="btn-save" type="button" title="Save" aria-label="Save">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2z"/><polyline points="17 21 17 13 7 13 7 21"/><polyline points="7 3 7 8 15 8"/></svg>
       </button>
@@ -113,11 +109,10 @@
 
       <span class="spacer"></span>
 
-      <button id="btn-wrap" type="button" title="Word wrap" aria-label="Word wrap">Wrap</button>
       <button id="btn-appearance" type="button" title="Editor appearance" aria-label="Editor appearance">Aa</button>
     </div>
 
-    <!-- Editor appearance popover (theme presets · font family · font size · line spacing) -->
+    <!-- Editor appearance popover (theme · font · wrap/status toggles · font size · line spacing) -->
     <div id="appearance-pop" class="hidden" role="dialog" aria-label="Editor appearance">
       <div class="pop-label">Theme</div>
       <div class="pop-row">
@@ -131,6 +126,12 @@
         <button class="seg-btn" data-font="serif" type="button">Serif</button>
         <button class="seg-btn" data-font="mono" type="button">Mono</button>
       </div>
+      <div class="pop-label">Word wrap</div>
+      <button id="btn-wrap" type="button" class="seg-btn toggle-btn" title="Word wrap on — click to scroll horizontally" aria-label="Word wrap">On</button>
+      <div class="pop-label">Line/column</div>
+      <button id="btn-show-caret" type="button" class="seg-btn toggle-btn" title="Show Ln/Col in the document bar" aria-label="Show line and column">On</button>
+      <div class="pop-label">Total characters</div>
+      <button id="btn-show-count" type="button" class="seg-btn toggle-btn" title="Show the total character count right of Ln/Col" aria-label="Show total character count">On</button>
       <div class="pop-label">Font size</div>
       <div class="pop-row">
         <button id="btn-font-out" type="button" class="seg-btn line-step" title="Smaller text" aria-label="Smaller text">A&minus;</button>
@@ -147,6 +148,6 @@
 
   </div>
   <script src="js/CSInterface.js"></script>
-  <script src="js/main.js?v=012"></script>
+  <script src="js/main.js?v=020"></script>
 </body>
 </html>

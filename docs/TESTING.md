@@ -15,9 +15,10 @@ order; §1–§4 are the core.
 - [ ] Visual: the start page does **not** cover the toolbars — the path row
       (new · input · Open · browse) stays on top and the **bottom bar is
       hidden** on the start page; with a file open the doc bar (icon + name
-      + dirty dot + Ln/Col + ×) replaces the path row and the bottom bar
-      (new · open · save · save-as · external · Wrap · Aa) appears below
-      the editor
+      + dirty dot right of the name + Ln/Col · chars + ×) replaces the
+      path row and the bottom bar (save · save-as · external · Aa)
+      appears below the editor — **no New/Open buttons in the editor's
+      bottom bar** (they live on the start page)
 
 ## 1. Open paths (R1)
 
@@ -51,8 +52,10 @@ order; §1–§4 are the core.
 
 ## 3. Editing, dirty state, saving (R2–R4)
 
-- [ ] Type in the editor → blue dot appears next to the name, **Save**
-      highlights and enables, Ln/Col tracks the caret
+- [ ] Type in the editor → blue dot appears **immediately right of the
+      file name** (not at the bar's right edge), **Save** highlights and
+      enables, Ln/Col tracks the caret and the total character count
+      (right of Ln/Col) follows the edits
 - [ ] **Save** writes the file (check on disk): same path/name, correct
       content, *Saved \<name\>* notice, dot clears
 - [ ] A **CRLF** file (e.g. Notepad-saved `.txt`/`.srt`) stays CRLF after
@@ -106,8 +109,9 @@ order; §1–§4 are the core.
 
 ## 6. Appearance, wrap, resume (R6, N1, N4)
 
-- [ ] Bottom bar order: **new · open · save · save-as · external** at the
-      left edge, **Wrap · Aa** at the right — no font-size group in the bar
+- [ ] Bottom bar order: **save · save-as · external** at the left edge,
+      **Aa** at the right — no New/Open, no Wrap, no font-size group in
+      the bar (New/Open are on the start page; the rest in the Aa popover)
 - [ ] The **Aa** popover switches Light / Sepia / Dark and **Sans / Serif /
       Mono** live; **line spacing** steps 1–3 by 0.25 (buttons disable at
       the ends), the value resets to 1.5 — instant, whole-text
@@ -119,8 +123,15 @@ order; §1–§4 are the core.
       change — Premiere keeps its own shortcuts)
 - [ ] The popover closes on **any click outside it** (chrome and editor)
       and on Escape
-- [ ] **Wrap** toggles: on = lines wrap inside the panel; off = long lines
-      scroll horizontally; the choice persists
+- [ ] **Word wrap** toggle in the Aa popover (**above** font size):
+      On = lines wrap inside the panel; Off = long lines scroll
+      horizontally; the choice persists
+- [ ] **Line/column** toggle in the Aa popover: Off hides `Ln …, Col …`
+      from the document bar (the character count, if on, stays); the
+      choice persists
+- [ ] **Total characters** toggle in the Aa popover: On shows the total
+      count right of Ln/Col (or alone when Ln/Col is off); the choice
+      persists
 - [ ] Long file → the editor scrollbar is thin and **square**; in Light
       theme the thumb darkens to stay visible
 - [ ] Close Premiere with a file open → reopen → the same file resumes;
@@ -150,7 +161,7 @@ Serve `com.cepnotes/` over any static server and open it in Chrome/Edge:
 - [ ] In DevTools console: `window.cep_node` exists and
       `cep_node.require('fs')` works (Premiere's embedded Node 12/14/17);
       no bare global `require` is used by the panel
-- [ ] `scripts\build-zxp.ps1` produces `dist\CepNotes-0.1.2.zxp`, passes the
+- [ ] `scripts\build-zxp.ps1` produces `dist\CepNotes-0.2.0.zxp`, passes the
       script's `-verify` check, and unpacks as a valid ZIP with the same
       files (and **no** `.debug`)
 
