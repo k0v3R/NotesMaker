@@ -4,6 +4,13 @@ All notable changes to this project are documented in this file.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/).
 
+## [0.1.2] - 2026-12-11
+
+### Changed
+- Font-size controls moved from the bottom bar into the **Aa**
+  appearance popover, directly above the line-spacing row. The bottom
+  bar is now just the file actions (left) and Wrap · Aa (right).
+
 ## [0.1.1] - 2026-12-10
 
 ### Removed

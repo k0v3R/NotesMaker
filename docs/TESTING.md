@@ -16,8 +16,8 @@ order; §1–§4 are the core.
       (new · input · Open · browse) stays on top and the **bottom bar is
       hidden** on the start page; with a file open the doc bar (icon + name
       + dirty dot + Ln/Col + ×) replaces the path row and the bottom bar
-      (new · open · save · save-as · external · font size · Wrap · Aa)
-      appears below the editor
+      (new · open · save · save-as · external · Wrap · Aa) appears below
+      the editor
 
 ## 1. Open paths (R1)
 
@@ -107,13 +107,13 @@ order; §1–§4 are the core.
 ## 6. Appearance, wrap, resume (R6, N1, N4)
 
 - [ ] Bottom bar order: **new · open · save · save-as · external** at the
-      left edge, the **font group exactly at the panel's center line**,
-      **Wrap · Aa** at the right
+      left edge, **Wrap · Aa** at the right — no font-size group in the bar
 - [ ] The **Aa** popover switches Light / Sepia / Dark and **Sans / Serif /
       Mono** live; **line spacing** steps 1–3 by 0.25 (buttons disable at
       the ends), the value resets to 1.5 — instant, whole-text
-- [ ] Font size: `A−`/`A+` step 10–32 px, label shows the real size,
-      clicking it resets to 12
+- [ ] Font size (`A−`/`A+` in the Aa popover, **above** the line-spacing
+      row) steps 10–32 px, label shows the real size, clicking it
+      resets to 12
 - [ ] Keyboard shortcuts are host-owned: `Ctrl+N/O/S`, `Ctrl+Shift+S` and
       `Ctrl` `=`/`−`/`0` do nothing in the panel (no new/open/save/font-size
       change — Premiere keeps its own shortcuts)
@@ -150,7 +150,7 @@ Serve `com.cepnotes/` over any static server and open it in Chrome/Edge:
 - [ ] In DevTools console: `window.cep_node` exists and
       `cep_node.require('fs')` works (Premiere's embedded Node 12/14/17);
       no bare global `require` is used by the panel
-- [ ] `scripts\build-zxp.ps1` produces `dist\CepNotes-0.1.1.zxp`, passes the
+- [ ] `scripts\build-zxp.ps1` produces `dist\CepNotes-0.1.2.zxp`, passes the
       script's `-verify` check, and unpacks as a valid ZIP with the same
       files (and **no** `.debug`)
 

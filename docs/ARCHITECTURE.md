@@ -62,14 +62,10 @@ and the document bar (editor); the bottom bar exists only in editor mode:
 │   ├── #editor-wrap > textarea       the editing surface (appearance-themed)
 │   └── #modal-overlay                confirm sheet / path-entry sheet
 ├── #controls-row (bottom bar, editor only)
-│     new · open · save · save-as · external — [font−/label/font+] — Wrap · Aa
-└── #appearance-pop (editor only)     theme swatches · Sans/Serif/Mono · line spacing
+│     new · open · save · save-as · external — Wrap · Aa
+└── #appearance-pop (editor only)     theme swatches · Sans/Serif/Mono · font size · line spacing
                                       (equal-column grid rows filling the width)
 ```
-
-The font-size group is absolutely positioned at the panel's midline
-(`left:50%; translateX(-50%)`) — strictly centered in the panel,
-independent of the button clusters at the edges.
 
 Theming: CSS custom properties (`--bg`, `--fg`, `--accent`, …) re-skinned by
 `js/main.js` from `CSInterface.getHostEnvironment().appSkinInfo` —

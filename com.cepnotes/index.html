@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <title>Cep Notes</title>
-  <link rel="stylesheet" href="css/style.css?v=011">
+  <link rel="stylesheet" href="css/style.css?v=012">
 </head>
 <body>
   <div id="app">
@@ -92,8 +92,8 @@
     </div>
 
     <!-- Bottom bar (editor mode only): new · open · save · save-as ·
-         open-in-system-editor (left) · font size (absolutely centered) ·
-         word wrap · Aa (right) -->
+         open-in-system-editor (left) · word wrap · Aa (right).
+         Font size lives in the Aa popover, above line spacing. -->
     <div class="toolbar hidden" id="controls-row">
       <button id="btn-new" type="button" title="New note" aria-label="New note">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="12" y1="18" x2="12" y2="12"/><line x1="9" y1="15" x2="15" y2="15"/></svg>
@@ -113,19 +113,11 @@
 
       <span class="spacer"></span>
 
-      <span class="ctrl-group" id="font-group">
-        <button id="btn-font-out" type="button" class="glyph-btn" title="Smaller text" aria-label="Smaller text">A−</button>
-        <button id="btn-font-label" type="button" title="Reset font size" class="zoom-label">12 px</button>
-        <button id="btn-font-in" type="button" class="glyph-btn" title="Larger text" aria-label="Larger text">A+</button>
-      </span>
-
-      <span class="spacer"></span>
-
       <button id="btn-wrap" type="button" title="Word wrap" aria-label="Word wrap">Wrap</button>
       <button id="btn-appearance" type="button" title="Editor appearance" aria-label="Editor appearance">Aa</button>
     </div>
 
-    <!-- Editor appearance popover (theme presets · font family · line spacing) -->
+    <!-- Editor appearance popover (theme presets · font family · font size · line spacing) -->
     <div id="appearance-pop" class="hidden" role="dialog" aria-label="Editor appearance">
       <div class="pop-label">Theme</div>
       <div class="pop-row">
@@ -139,6 +131,12 @@
         <button class="seg-btn" data-font="serif" type="button">Serif</button>
         <button class="seg-btn" data-font="mono" type="button">Mono</button>
       </div>
+      <div class="pop-label">Font size</div>
+      <div class="pop-row">
+        <button id="btn-font-out" type="button" class="seg-btn line-step" title="Smaller text" aria-label="Smaller text">A&minus;</button>
+        <button id="btn-font-label" type="button" class="line-value" title="Reset font size (12 px)" aria-label="Reset font size">12 px</button>
+        <button id="btn-font-in" type="button" class="seg-btn line-step" title="Larger text" aria-label="Larger text">A+</button>
+      </div>
       <div class="pop-label">Line spacing</div>
       <div class="pop-row">
         <button id="line-down" type="button" class="seg-btn line-step" title="Tighter lines" aria-label="Tighter lines">&minus;</button>
@@ -149,6 +147,6 @@
 
   </div>
   <script src="js/CSInterface.js"></script>
-  <script src="js/main.js?v=011"></script>
+  <script src="js/main.js?v=012"></script>
 </body>
 </html>

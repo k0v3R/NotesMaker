@@ -65,8 +65,7 @@ html, body {
 
 /* The controls bar sits at the BOTTOM of the panel: separator on top.
    Left cluster (new · open · save · save-as · external) and right cluster
-   (Wrap · Aa) hug the edges; the font group is anchored to the CENTER of
-   the panel itself, not to the gap between the clusters. */
+   (Wrap · Aa) hug the edges; font size lives in the Aa popover. */
 #controls-row {
   position: relative;
   border-bottom: 0;
@@ -146,27 +145,6 @@ button:disabled:hover { background: transparent; }
 /* Save with unsaved changes: accent dot-icon state, like an active toggle. */
 #btn-save.dirty { color: var(--accent); background: var(--overlay-strong); }
 
-#btn-font-label {
-  width: auto;
-  min-width: 44px;
-  padding: 0 4px;
-  color: var(--fg-dim);
-  font-size: 11px;
-  letter-spacing: 0.02em;
-}
-
-/* Font-size group: absolutely centered at the panel's midline. */
-.ctrl-group {
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-  position: absolute;
-  left: 50%;
-  transform: translateX(-50%);
-}
-
-.glyph-btn { font-size: 12px; letter-spacing: -0.02em; }
-
 /* ----------------------------------------------------- editor controls bar */
 
 #btn-wrap {
@@ -214,8 +192,8 @@ button:disabled:hover { background: transparent; }
 }
 
 /* Each row is a 3-column grid with equal columns, so Theme swatches, the
-   Sans/Serif/Mono trio and the line-spacing − value + controls all fill
-   the popover width evenly — no leftover space on the right. */
+   Sans/Serif/Mono trio and the font-size / line-spacing − value + controls
+   all fill the popover width evenly — no leftover space on the right. */
 .pop-row {
   display: grid;
   grid-template-columns: repeat(3, 1fr);
@@ -255,7 +233,7 @@ button:disabled:hover { background: transparent; }
   color: #fff;
 }
 
-/* Line-spacing row: − value + (value is the reset button) */
+/* Font-size and line-spacing rows: − value + (value is the reset button) */
 .seg-btn.line-step { padding: 0; }
 
 .line-value {
