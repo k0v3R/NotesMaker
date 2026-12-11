@@ -22,7 +22,7 @@ import sys
 import xml.etree.ElementTree as ET
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
-EXPECTED_VERSION = "0.2.3"
+EXPECTED_VERSION = "0.2.4"
 ok = True
 
 
@@ -67,6 +67,10 @@ check("index.html cache-buster current",
       f"?v={v.replace('.', '')}" in index_html if v else False)
 check("README badge current", f"version-{v}-" in readme)
 check("SPEC version current", f"Version: {v}" in spec)
+cv = re.search(r"var CURRENT_VERSION = '([^']+)'", main_js)
+check("main.js CURRENT_VERSION matches bundle", cv is not None and cv.group(1) == v,
+      cv.group(1) if cv else "missing")
+check("no release-version footer element", 'id="release-version"' not in index_html)
 
 # --- README images ---------------------------------------------------------
 imgs = re.findall(r"!\[[^\]]*\]\(([^)]+)\)", readme)

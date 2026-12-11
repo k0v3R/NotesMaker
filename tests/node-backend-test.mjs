@@ -49,6 +49,13 @@ const edge = spawn(BROWSER,
 let passed = 0, failed = 0;
 const check = (n, c, x) => { if (c) { passed++; console.log('  ok  ' + n); } else { failed++; console.log('FAIL  ' + n + ' :: ' + JSON.stringify(x)); } };
 const sleep = ms => new Promise(r => setTimeout(r, ms));
+async function openViaPathModal(p) {
+  await ev(`document.getElementById('btn-open').click()`);
+  await sleep(150);
+  await ev(`(() => { document.getElementById('path-input').value = ${JSON.stringify(p)}; })()`);
+  await ev(`document.getElementById('btn-path-apply').click()`);
+  await sleep(300);
+}
 let ws, seq = 0; const pending = new Map();
 function send(method, params = {}) {
   return new Promise((resolve, reject) => { const id = ++seq; pending.set(id, { resolve, reject }); ws.send(JSON.stringify({ id, method, params })); });
@@ -147,15 +154,13 @@ try {
   for (let i = 0; i < 40; i++) { if ((await ev('document.readyState').catch(() => null)) === 'complete') break; await sleep(250); }
   await sleep(500);
 
-  check('node mode: no demo hint', await ev(`document.getElementById('demo-hint').classList.contains('hidden')`));
+  check('node mode: footer New/Open visible on start page, Save hidden', await ev(`!document.getElementById('btn-new').classList.contains('hidden') && !document.getElementById('btn-open').classList.contains('hidden') && document.getElementById('btn-save').classList.contains('hidden')`));
   check('node mode: no seeded files', (await ev(`document.querySelectorAll('.file-row').length`)) === 0);
   check('node mode: empty-list text', (await ev(`document.querySelector('.home-empty').textContent`)).includes('No files yet'));
 
   // BOM + CRLF utf8
   await ev(`__seedText('C:\\\\Users\\\\Test\\\\notes\\\\a.txt', 'line1\\r\\nline2\\r\\n', true)`);
-  await ev(`(() => { const i = document.getElementById('address'); i.value = 'C:\\\\Users\\\\Test\\\\notes\\\\a.txt'; })()`);
-  await ev(`document.getElementById('btn-go').click()`);
-  await sleep(300);
+  await openViaPathModal('C:\\Users\\Test\\notes\\a.txt');
   check('BOM/CRLF file opens LF-normalized', (await ev(`document.getElementById('editor').value`)) === 'line1\nline2\n');
   await ev(`(() => { const e = document.getElementById('editor'); e.value += 'line3'; e.dispatchEvent(new Event('input', {bubbles:true})); })()`);
   await ev(`document.getElementById('btn-save').click()`);
@@ -174,9 +179,7 @@ try {
   await ev(`__seedBytes('C:\\\\Users\\\\Test\\\\legacy.txt', [0xCF,0xF0,0xE8,0xE2,0xE5,0xF2, 0x0D,0x0A])`);
   await ev(`document.getElementById('btn-close-doc').click()`);
   await sleep(150);
-  await ev(`(() => { const i = document.getElementById('address'); i.value = 'C:\\\\Users\\\\Test\\\\legacy.txt'; })()`);
-  await ev(`document.getElementById('btn-go').click()`);
-  await sleep(300);
+  await openViaPathModal('C:\\Users\\Test\\legacy.txt');
   check('windows-1251 decoded', (await ev(`document.getElementById('editor').value`)) === 'Привет\n', await ev(`document.getElementById('editor').value`));
   check('status tooltip notes Windows-1251', (await ev(`document.getElementById('doc-status').title`)).includes('Windows-1251'));
   await ev(`(() => { const e = document.getElementById('editor'); e.value += 'x'; e.dispatchEvent(new Event('input', {bubbles:true})); })()`);
@@ -190,9 +193,7 @@ try {
   await ev(`__seedUtf16('C:\\\\Users\\\\Test\\\\u16.txt', 'Utf16 line\\r\\n')`);
   await ev(`document.getElementById('btn-close-doc').click()`);
   await sleep(150);
-  await ev(`(() => { const i = document.getElementById('address'); i.value = 'C:\\\\Users\\\\Test\\\\u16.txt'; })()`);
-  await ev(`document.getElementById('btn-go').click()`);
-  await sleep(300);
+  await openViaPathModal('C:\\Users\\Test\\u16.txt');
   check('utf16le opens', (await ev(`document.getElementById('editor').value`)) === 'Utf16 line\n', await ev(`document.getElementById('editor').value`));
   await ev(`(() => { const e = document.getElementById('editor'); e.value += '2'; e.dispatchEvent(new Event('input', {bubbles:true})); })()`);
   await ev(`document.getElementById('btn-save').click()`);
@@ -204,27 +205,21 @@ try {
   await ev(`__seedBytes('C:\\\\Users\\\\Test\\\\bin.txt', [0x00, 0x01, 0x02, 0x41])`);
   await ev(`document.getElementById('btn-close-doc').click()`);
   await sleep(150);
-  await ev(`(() => { const i = document.getElementById('address'); i.value = 'C:\\\\Users\\\\Test\\\\bin.txt'; })()`);
-  await ev(`document.getElementById('btn-go').click()`);
-  await sleep(300);
+  await openViaPathModal('C:\\Users\\Test\\bin.txt');
   check('binary-looking file rejected', /binary/.test(await ev(`document.getElementById('notice').textContent`)), await ev(`document.getElementById('notice').textContent`));
 
   // folder rejection
   await ev(`__dirs.add('c:\\\\users\\\\test\\\\folder.txt')`);
-  await ev(`(() => { const i = document.getElementById('address'); i.value = 'C:\\\\Users\\\\Test\\\\folder.txt'; })()`);
-  await ev(`document.getElementById('btn-go').click()`);
-  await sleep(300);
+  await openViaPathModal('C:\\Users\\Test\\folder.txt');
   check('folder path rejected', /folder/.test(await ev(`document.getElementById('notice').textContent`)), await ev(`document.getElementById('notice').textContent`));
 
   // too big (>4MB)
   await ev(`__seedBytes('C:\\\\Users\\\\Test\\\\big.txt', new Array(4*1024*1024+1).fill(65))`);
-  await ev(`(() => { const i = document.getElementById('address'); i.value = 'C:\\\\Users\\\\Test\\\\big.txt'; })()`);
-  await ev(`document.getElementById('btn-go').click()`);
-  await sleep(300);
+  await openViaPathModal('C:\\Users\\Test\\big.txt');
   check('>4MB file rejected', /MB/.test(await ev(`document.getElementById('notice').textContent`)), await ev(`document.getElementById('notice').textContent`));
 
   // save-as fallback modal in node mode (no CSInterface dialog) + nested dir + .txt append
-  await ev(`document.getElementById('btn-new-home').click()`);
+  await ev(`document.getElementById('btn-new').click()`);
   await sleep(200);
   await ev(`(() => { const e = document.getElementById('editor'); e.value = 'deep note'; e.dispatchEvent(new Event('input', {bubbles:true})); })()`);
   await ev(`document.getElementById('btn-save').click()`);

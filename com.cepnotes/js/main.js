@@ -7,8 +7,9 @@
   outside CEP (dev browser) a localStorage-backed demo filesystem stands in
   so the whole UI can be exercised without Premiere. Appearance (theme,
   font, size, line spacing) and the recents/pins model mirror Docs Viewer.
-  JS baseline is Chromium 76 (CEP 10): no optional chaining, no nullish
-  coalescing.
+  The panel makes no network requests of its own (the release popover's
+  links open in the default browser). JS baseline is Chromium 76 (CEP 10):
+  no optional chaining, no nullish coalescing.
 */
 (function () {
   'use strict';
@@ -20,6 +21,12 @@
   var MAX_FILE_BYTES = 4 * 1024 * 1024;
   var UNTITLED_NAME = 'Untitled';
   var UNTITLED_FILE = 'Untitled.txt';
+
+  /* Footer tag button tooltip: keep in sync with the manifest bundle
+     version — tests/static-checks.py enforces it. */
+  var CURRENT_VERSION = '0.2.4';
+  var AUTHOR_URL = 'https://github.com/k0v3R';
+  var RELEASES_URL = 'https://github.com/k0v3R/CepNotes/releases';
 
   var FONT_MIN = 10;                 // editor font size range, px
   var FONT_MAX = 32;
@@ -66,12 +73,6 @@
 
   // ------------------------------------------------------------------ DOM refs
 
-  var addressRow = document.getElementById('address-row');
-  var input = document.getElementById('address');
-  var btnGo = document.getElementById('btn-go');
-  var btnClear = document.getElementById('btn-clear');
-  var btnNewHome = document.getElementById('btn-new-home');
-  var btnBrowse = document.getElementById('btn-browse');
   var docBar = document.getElementById('doc-bar');
   var docIcon = document.getElementById('doc-icon');
   var docTitle = document.getElementById('doc-title');
@@ -79,8 +80,9 @@
   var docStatus = document.getElementById('doc-status');
   var btnCloseDoc = document.getElementById('btn-close-doc');
   var notice = document.getElementById('notice');
-  var controlsRow = document.getElementById('controls-row');
   var appEl = document.getElementById('app');
+  var btnNew = document.getElementById('btn-new');
+  var btnOpen = document.getElementById('btn-open');
   var btnSave = document.getElementById('btn-save');
   var btnSaveAs = document.getElementById('btn-saveas');
   var btnExternal = document.getElementById('btn-external');
@@ -89,6 +91,10 @@
   var btnFontIn = document.getElementById('btn-font-in');
   var btnWrap = document.getElementById('btn-wrap');
   var btnShowStatus = document.getElementById('btn-show-status');
+  var btnRelease = document.getElementById('btn-release');
+  var releasePop = document.getElementById('release-pop');
+  var btnAuthor = document.getElementById('btn-author');
+  var btnReleases = document.getElementById('btn-releases');
   var btnAppearance = document.getElementById('btn-appearance');
   var appearancePop = document.getElementById('appearance-pop');
   var btnLineDown = document.getElementById('line-down');
@@ -97,7 +103,6 @@
   var viewport = document.getElementById('viewport');
   var homePanel = document.getElementById('home');
   var fileList = document.getElementById('file-list');
-  var demoHint = document.getElementById('demo-hint');
   var editorWrap = document.getElementById('editor-wrap');
   var editor = document.getElementById('editor');
   var modalOverlay = document.getElementById('modal-overlay');
@@ -599,20 +604,34 @@
 
   // -------------------------------------------------------------------- modes
 
+  /* The bottom bar is always visible; its left/right clusters swap by
+     mode: start page shows New/Open, the editor shows save actions,
+     the status and Aa. The release button is always there. */
+  function setControlsMode(editorMode) {
+    btnNew.classList.toggle('hidden', editorMode);
+    btnOpen.classList.toggle('hidden', editorMode);
+    btnSave.classList.toggle('hidden', !editorMode);
+    btnSaveAs.classList.toggle('hidden', !editorMode);
+    btnExternal.classList.toggle('hidden', !editorMode);
+    btnAppearance.classList.toggle('hidden', !editorMode);
+    btnRelease.classList.toggle('hidden', editorMode);
+  }
+
   function showEditor() {
-    addressRow.classList.add('hidden');
+    toggleReleasePop(false);
     docBar.classList.remove('hidden');
     homePanel.classList.add('hidden');
     editorWrap.classList.remove('hidden');
-    controlsRow.classList.remove('hidden');
+    setControlsMode(true);
   }
 
   function showHome() {
-    addressRow.classList.remove('hidden');
+    toggleAppearancePop(false);
     docBar.classList.add('hidden');
     homePanel.classList.remove('hidden');
     editorWrap.classList.add('hidden');
-    controlsRow.classList.add('hidden');
+    setControlsMode(false);
+    updateStatus();
     renderHome();
   }
 
@@ -738,8 +757,6 @@
     current = null;
     pendingAfterSave = null;
     editor.value = '';
-    input.value = '';
-    updateClearBtn();
     store('lastFile', null);
     showHome();
     hideNotice();
@@ -1243,6 +1260,39 @@
     applyWrap();
   }
 
+  // ------------------------------------------------------------ release check
+
+  /* The footer's tag button (start page only) shows the running version
+     on hover and opens the release popover on click: two plain links —
+     the author's GitHub profile and the releases page. No version check,
+     no network requests from the panel itself. */
+
+  function toggleReleasePop(show) {
+    if (editorVisible()) { return; }   // start page only
+    var on = (typeof show === 'boolean') ? show : releasePop.classList.contains('hidden');
+    releasePop.classList.toggle('hidden', !on);
+    btnRelease.classList.toggle('active', on);
+    if (on) { toggleAppearancePop(false); }
+  }
+
+  function openExternalUrl(url) {
+    if (window.cep && window.cep.util && typeof window.cep.util.openURLInDefaultBrowser === 'function') {
+      window.cep.util.openURLInDefaultBrowser(url);
+    } else if (typeof window.open === 'function') {
+      window.open(url, '_blank');
+    } else {
+      showNotice(url, true, true);
+    }
+  }
+
+  function openReleases() {
+    openExternalUrl(RELEASES_URL);
+  }
+
+  function openAuthor() {
+    openExternalUrl(AUTHOR_URL);
+  }
+
   // ------------------------------------------------------------------- theming
 
   /* One CSInterface instance for the panel's lifetime. */
@@ -1323,6 +1373,7 @@
     if (event.key === 'Escape') {
       if (anyModalOpen()) { cancelOpenModal(); return; }
       if (!appearancePop.classList.contains('hidden')) { toggleAppearancePop(false); return; }
+      if (!releasePop.classList.contains('hidden')) { toggleReleasePop(false); return; }
     }
     if (anyModalOpen()) { return; }
 
@@ -1335,39 +1386,23 @@
 
   // ---------------------------------------------------------------------- wire up
 
-  function updateClearBtn() {
-    btnClear.classList.toggle('hidden', input.value === '');
-  }
-
-  function goFromInput() {
-    var text = input.value.trim();
-    if (!text) { return; }
-    var parsed = parseTextPath(text);
-    if (!parsed.ok) { showNotice(parsed.error, true); return; }
-    requestOpenPath(parsed.path, true);
-  }
-
   function init() {
-    if (!IS_NODE) { demoHint.classList.remove('hidden'); }
     seedDemo();
     applyHostTheme();
     applyAppearance();
     applyWrap();
     showHome();
 
-    btnGo.addEventListener('click', goFromInput);
-    btnClear.addEventListener('click', function () {
-      input.value = '';
-      updateClearBtn();
-      input.focus();
-    });
-    input.addEventListener('input', updateClearBtn);
-    input.addEventListener('keydown', function (event) {
-      if (event.key === 'Enter') { event.preventDefault(); goFromInput(); }
-    });
+    btnRelease.title = 'Cep Notes v' + CURRENT_VERSION;
 
-    btnNewHome.addEventListener('click', function () { requestNew(); });
-    btnBrowse.addEventListener('click', browseOpen);
+    btnNew.addEventListener('click', function () { requestNew(); });
+    btnOpen.addEventListener('click', browseOpen);
+    btnRelease.addEventListener('click', function (event) {
+      event.stopPropagation();
+      toggleReleasePop();
+    });
+    btnAuthor.addEventListener('click', openAuthor);
+    btnReleases.addEventListener('click', openReleases);
     btnCloseDoc.addEventListener('click', requestClose);
 
     btnSave.addEventListener('click', function () { saveCurrent(null); });
@@ -1401,13 +1436,17 @@
       })(fontBtns[j]);
     }
     document.addEventListener('click', function (event) {
-      if (appearancePop.classList.contains('hidden')) { return; }
-      if (appearancePop.contains(event.target) || btnAppearance.contains(event.target)) { return; }
-      toggleAppearancePop(false);
+      if (!appearancePop.classList.contains('hidden') &&
+          !appearancePop.contains(event.target) && !btnAppearance.contains(event.target)) {
+        toggleAppearancePop(false);
+      }
+      if (!releasePop.classList.contains('hidden') &&
+          !releasePop.contains(event.target) && !btnRelease.contains(event.target)) {
+        toggleReleasePop(false);
+      }
     });
 
-    // Start page: no right-click (context) menu. The path input sits
-    // outside #home, so pasting into it keeps the normal menu.
+    // Start page: no right-click (context) menu.
     homePanel.addEventListener('contextmenu', function (event) { event.preventDefault(); });
 
     // Editor: dirty state + caret position follow every edit and move.
@@ -1432,7 +1471,7 @@
     document.addEventListener('keydown', onKeyDown);
 
     // Drag-and-drop a file onto the panel: CEF may expose file.path; when it
-    // does not, tell the user to paste the full path instead.
+    // does not, tell the user to use Open (its path sheet accepts a typed path).
     document.addEventListener('dragover', function (event) { event.preventDefault(); });
     document.addEventListener('drop', function (event) {
       event.preventDefault();
@@ -1445,9 +1484,9 @@
         return;
       }
       if (editorVisible()) {
-        showNotice('Drag-and-drop cannot resolve this file’s path here — use Open and browse, or paste the full path on the start page.', true);
+        showNotice('Drag-and-drop cannot resolve this file’s path here — close the file and use Open on the start page.', true);
       } else {
-        showNotice('Drag-and-drop cannot resolve this file’s path here — paste the full path above instead.', true);
+        showNotice('Drag-and-drop cannot resolve this file’s path here — use Open (bottom left) instead.', true);
       }
     });
 

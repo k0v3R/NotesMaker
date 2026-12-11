@@ -3,32 +3,10 @@
 <head>
   <meta charset="utf-8">
   <title>Cep Notes</title>
-  <link rel="stylesheet" href="css/style.css?v=023">
+  <link rel="stylesheet" href="css/style.css?v=024">
 </head>
 <body>
   <div id="app">
-
-    <!-- Row 1, home mode: new · path input (paste a full path) · Open · browse.
-         The × inside the input clears it; it is visible only while the
-         input has text. -->
-    <div class="toolbar" id="address-row">
-      <button id="btn-new-home" type="button" title="New note" aria-label="New note">
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="12" y1="18" x2="12" y2="12"/><line x1="9" y1="15" x2="15" y2="15"/></svg>
-      </button>
-      <span id="address-box">
-        <input id="address" type="text" spellcheck="false"
-               placeholder="Paste a text file path…"
-               autocomplete="off">
-        <button id="btn-clear" type="button" class="hidden" title="Clear"
-                aria-label="Clear input">
-          <svg viewBox="0 0 16 16"><path d="M4 4l8 8M12 4l-8 8" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>
-        </button>
-      </span>
-      <button id="btn-go" type="button" title="Open (Enter)" aria-label="Open">Open</button>
-      <button id="btn-browse" type="button" title="Browse for a file…" aria-label="Browse for a file">
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"/></svg>
-      </button>
-    </div>
 
     <!-- Row 1, editor mode: icon · name · dirty dot (right next to the name) ·
          spacer · ×. The status (Ln/Col | chars) lives in the bottom bar. -->
@@ -52,14 +30,6 @@
     <div id="viewport">
       <div id="home" class="home-panel">
         <div id="file-list" role="list" aria-label="Recent files"></div>
-        <div class="home-hint">
-          <p><strong>New</strong> starts a note, <strong>Open</strong> reads a text
-             file from disk &mdash; plain text only (.txt, .md, .srt, .log, &hellip;).</p>
-          <p>Edits live in the panel until you save.
-             Closing with unsaved changes asks first.</p>
-          <p id="demo-hint" class="hidden">Dev-browser demo storage: files are kept
-             in localStorage, not on disk.</p>
-        </div>
       </div>
 
       <div id="editor-wrap" class="hidden">
@@ -92,11 +62,17 @@
       </div>
     </div>
 
-    <!-- Bottom bar (editor mode only): save · save-as · open-in-system-editor
-         (left) · status (Ln/Col | chars) · Aa (right). New/Open live on the
-         start page; Word Wrap / Status Bar toggles and font size live in
-         the Aa popover. -->
-    <div class="toolbar hidden" id="controls-row">
+    <!-- Bottom bar (both modes): left cluster swaps by mode — start page:
+         New · Open; editor: save · save-as · open-in-system-editor. Right:
+         status · Aa (editor), release button (start page only). Word Wrap /
+         Status Bar toggles and font size live in the Aa popover. -->
+    <div class="toolbar" id="controls-row">
+      <button id="btn-new" type="button" title="New note" aria-label="New note">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="12" y1="18" x2="12" y2="12"/><line x1="9" y1="15" x2="15" y2="15"/></svg>
+      </button>
+      <button id="btn-open" type="button" title="Open a file…" aria-label="Open a file">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"/></svg>
+      </button>
       <button id="btn-save" type="button" title="Save" aria-label="Save">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2z"/><polyline points="17 21 17 13 7 13 7 21"/><polyline points="7 3 7 8 15 8"/></svg>
       </button>
@@ -110,6 +86,9 @@
       <span class="spacer"></span>
 
       <span id="doc-status" title=""></span>
+      <button id="btn-release" type="button" title="Cep Notes" aria-label="Cep Notes releases">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M20.59 13.41 11 3H4v7l9.59 9.59a2 2 0 0 0 2.82 0l4.18-4.18a2 2 0 0 0 0-2.82z"/><circle cx="7.5" cy="7.5" r="1" fill="currentColor" stroke="none"/></svg>
+      </button>
       <button id="btn-appearance" type="button" title="Editor appearance" aria-label="Editor appearance">Aa</button>
     </div>
 
@@ -146,8 +125,17 @@
       </div>
     </div>
 
+    <!-- Release / about popover (start page only, like Aa): two links -->
+    <div id="release-pop" class="hidden" role="dialog" aria-label="About Cep Notes">
+      <div class="pop-label">Cep Notes</div>
+      <div class="pop-row pop-row--pair">
+        <button id="btn-author" type="button" class="seg-btn toggle-btn" title="github.com/k0v3R" aria-label="k0v3R on GitHub">k0v3R</button>
+        <button id="btn-releases" type="button" class="seg-btn toggle-btn" title="Cep Notes releases" aria-label="Cep Notes releases">Releases</button>
+      </div>
+    </div>
+
   </div>
   <script src="js/CSInterface.js"></script>
-  <script src="js/main.js?v=023"></script>
+  <script src="js/main.js?v=024"></script>
 </body>
 </html>

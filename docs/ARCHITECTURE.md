@@ -49,22 +49,25 @@ takes effect when the host runs with debug mode enabled
 `http://localhost:8099` in Chrome inspects the live panel.
 
 ### 2.3 `index.html` + `css/style.css`
-One screen, no framework. Row 1 swaps between the path entry (start page)
-and the document bar (editor); the bottom bar exists only in editor mode:
+One screen, no framework. There is no header row on the start page; the
+document bar (row 1) exists only in editor mode. The bottom bar is always
+visible and swaps its clusters by mode (`setControlsMode`):
 
 ```
 #app (column flex)
-├── #address-row (row 1, home mode)   new · path input · Open · browse
 ├── #doc-bar     (row 1, editor)      icon · name · dirty dot · spacer · ×
 ├── #notice                           inline status line (saved / errors)
 ├── #viewport (position:relative)
-│   ├── #home    (start page)         #file-list rows (icon · name · path · pin) · hint
+│   ├── #home    (start page)         #file-list rows (icon · name · path · pin);
+│   │                                 empty list → centered "No files yet."
 │   ├── #editor-wrap > textarea       the editing surface (appearance-themed)
 │   └── #modal-overlay                confirm sheet / path-entry sheet
-├── #controls-row (bottom bar, editor only)
-│     save · save-as · external — status (Ln/Col | chars) — Aa
-└── #appearance-pop (editor only)     theme swatches · Sans/Serif/Mono · font size · line spacing
-                                      [Word Wrap][Status Bar] at the bottom (rows fill the width)
+├── #controls-row (bottom bar, always)
+│     start page: New · Open (left) — release button (right)
+│     editor:     save · save-as · external — status — Aa
+├── #appearance-pop (editor only)     theme swatches · Sans/Serif/Mono · font size · line spacing
+│                                     [Word Wrap][Status Bar] at the bottom (rows fill the width)
+└── #release-pop    (start page)      [k0v3R] [Releases] link buttons
 ```
 
 Theming: CSS custom properties (`--bg`, `--fg`, `--accent`, …) re-skinned by
@@ -72,7 +75,7 @@ Theming: CSS custom properties (`--bg`, `--fg`, `--accent`, …) re-skinned by
 **uniform chrome surfaces** share the host panel color; the *editing
 surface* instead carries the appearance theme (`--ed-bg`, `--ed-fg`,
 `--ed-size`, `--ed-line`, `--ed-font`, plus scrollbar thumb colors) set from
-the Aa settings. The path/modal inputs and separators stay fixed dark.
+the Aa settings. The path-sheet input and separators stay fixed dark.
 
 ### 2.4 `js/main.js`
 Single vanilla ES2017 module, no dependencies. Areas:
@@ -89,6 +92,7 @@ Single vanilla ES2017 module, no dependencies. Areas:
 | Appearance | `applyAppearance()` — theme presets, Sans/Serif/Mono, font size 10–32, line spacing 1–3, [Word Wrap]/[Status Bar] toggles at the popover bottom, CSS vars on `#editor-wrap`; `applyWrap()`/`updateStatus()` render the toggles' effects |
 | Theming | `applyHostTheme()` via CSInterface — uniform chrome, live on `ThemeColorChanged` |
 | Host dialogs | `nativeOpenDialog/nativeSaveDialog` — ExtendScript `File.*Dialog` via `evalScript`; protocol `''` = cancelled, `null` = unavailable (fallback) |
+| Release popover | `toggleReleasePop()` (start page only) + `openAuthor()`/`openReleases()` — two plain links (author profile, releases page) opened in the default browser via `cep.util.openURLInDefaultBrowser`; no update check, no network from the panel |
 
 `CSInterface.js` is Adobe's wrapper over the CEP runtime's `window.cep` /
 `window.__adobe_cep__` objects, used for theming and the native dialogs.
@@ -159,8 +163,9 @@ All state is in the extension's CEP localStorage profile (per-user, on disk):
 | `cepnotes.wrap` | word-wrap boolean (default on) |
 | `cepnotes.demoFiles`, `cepnotes.demoSeeded` | dev-browser demo filesystem only (never set in Premiere) |
 
-Network activity: **none.** No requests of any kind; the panel's only I/O
-is the local files the user opens/saves and this localStorage state.
+Network activity: **none.** The panel itself makes no requests of any
+kind (the release popover's two links open in the default browser when
+clicked). Everything is local files and this localStorage state.
 
 ## 6. Distribution model
 

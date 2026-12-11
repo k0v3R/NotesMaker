@@ -8,7 +8,7 @@ Open, create, edit and save text files — scripts, shot lists, subtitle
 drafts, voiceover notes — right inside the editing UI, without switching
 windows.
 
-[![Version](https://img.shields.io/badge/version-0.2.3-2d8ceb?style=flat-square)](https://github.com/k0v3R/CepNotes/releases)
+[![Version](https://img.shields.io/badge/version-0.2.4-2d8ceb?style=flat-square)](https://github.com/k0v3R/CepNotes/releases)
 [![CI](https://github.com/k0v3R/CepNotes/actions/workflows/ci.yml/badge.svg)](https://github.com/k0v3R/CepNotes/actions/workflows/ci.yml)
 [![License](https://img.shields.io/badge/license-MIT-2d8ceb?style=flat-square)](LICENSE)
 [![Platform](https://img.shields.io/badge/platform-Windows-0078D4?style=flat-square)](docs/INSTALL.md)
@@ -43,7 +43,7 @@ files on disk, edited in place, with the recents list one click away.
 | 💾 | **Honest saving** | Explicit save from the toolbar; unsaved changes are marked with a dot and guarded — closing, opening or creating over a dirty buffer asks first. Line endings (CRLF/LF), UTF-8 BOM and UTF-16LE are preserved; legacy Windows-1251 files open correctly and are re-saved as UTF-8 with a notice. |
 | 🎨 | **Editor appearance** | The Docs Viewer **Aa** model: Dark (default) / Light / Sepia themes, Sans / Serif / Mono fonts, Word Wrap + Status Bar toggles, font size 10–32 px, line spacing 1–3 — applied live, persisted between sessions. |
 | 🧭 | **Premiere look** | Panel chrome auto-matches the host theme (uniform surfaces); the editor scrollbar is thin and square like Premiere's. `Ln/Col | chars` status in the bottom bar, one-click open in the system editor. |
-| 🔒 | **Zero network** | No requests, no accounts, no telemetry. The panel only ever touches files you point it at, through Premiere's embedded Node runtime. |
+| 🔒 | **Zero network** | No requests, no accounts, no telemetry. The panel only ever touches files you point it at, through Premiere's embedded Node runtime. (The start page's tag button just links to the author and releases pages.) |
 | 📦 | **Zero dependencies** | Pure HTML/CSS/JS on CEP's built-in Chromium. No npm, no bundler, no native binaries. |
 
 ## Quick start
@@ -85,10 +85,10 @@ UI works on real files).*
 
 ## Usage
 
-1. **New** starts an untitled note; **Open** opens a
-   text file — browse, drag-and-drop onto the panel, or paste a full path
-   on the start page and press **Enter**. A bare file name (`notes.txt`)
-   resolves inside `Documents\CepNotes`.
+1. **New** (bottom-left icon) starts an untitled note; **Open** opens a
+   text file — browse with the native dialog, drag-and-drop onto the
+   panel, or click a recent file. (The fallback path sheet accepts a
+   typed path; a bare name resolves inside `Documents\CepNotes`.)
 2. Type in the editor. The doc bar shows the file name with a blue dot
    right of it while there are unsaved changes; the bottom bar (left of
    **Aa**) shows `Ln/Col | total chars`.
@@ -128,7 +128,8 @@ separate context — the panel only ever sees `window.cep_node`):
   encoding/EOL/BOM. Outside Premiere (dev browser) a localStorage demo
   filesystem stands in so the whole UI can be exercised without the host.
 
-There is no remote content and **no network activity at all**. The full
+There is no remote content and **no network activity at all** (the release
+popover's links open in your default browser when clicked). The full
 design, including the ADRs that record *why*, lives in
 [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
 

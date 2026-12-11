@@ -79,6 +79,13 @@ async function shot(name) {
   console.log('  shot ' + name);
 }
 const sleep = ms => new Promise(r => setTimeout(r, ms));
+async function openViaPathModal(p) {
+  await ev(`document.getElementById('btn-open').click()`);
+  await sleep(150);
+  await ev(`(() => { document.getElementById('path-input').value = ${JSON.stringify(p)}; })()`);
+  await ev(`document.getElementById('btn-path-apply').click()`);
+  await sleep(300);
+}
 
 try {
   // wait for CDP
@@ -112,7 +119,10 @@ try {
 
   const consoleErrors = await ev(`(window.__errs||[]).join(' ')`);
   check('page loaded, start page visible', await ev(`!document.getElementById('home').classList.contains('hidden')`));
-  check('demo hint visible (dev browser)', await ev(`!document.getElementById('demo-hint').classList.contains('hidden')`));
+  check('no address row / path input / hint on start page', await ev(`document.getElementById('address') === null && document.getElementById('btn-go') === null && document.getElementById('address-row') === null && !document.querySelector('.home-hint')`));
+  check('bottom bar on start page: New/Open left, release right, editor buttons hidden', await ev(`(() => { const cr = document.getElementById('controls-row'); const nw = document.getElementById('btn-new').getBoundingClientRect(); const op = document.getElementById('btn-open').getBoundingClientRect(); const rel = document.getElementById('btn-release').getBoundingClientRect(); return !cr.classList.contains('hidden') && nw.right <= op.left + 1 && document.getElementById('btn-save').classList.contains('hidden') && document.getElementById('btn-appearance').classList.contains('hidden') && rel.right > window.innerWidth - 40; })()`));
+  check('release button tooltip shows the running version', /Cep Notes v\d+\.\d+\.\d+/.test(await ev(`document.getElementById('btn-release').title`)));
+  check('no empty-state text while seeded files exist', await ev(`!document.querySelector('.home-empty')`));
   const rows = await ev(`document.querySelectorAll('.file-row').length`);
   check('3 seeded files listed', rows === 3, rows);
   const firstName = await ev(`document.querySelectorAll('.file-row')[0].querySelector('.row-title').textContent`);
@@ -141,7 +151,8 @@ try {
   check('status shows Ln/Col | chars with pipe separator', /Ln \d+, Col \d+ \| \d+ chars/.test(await ev(`document.getElementById('doc-status').textContent`)));
   check('status lives in bottom bar, left of Aa', await ev(`(() => { const st = document.getElementById('doc-status'); const aa = document.getElementById('btn-appearance').getBoundingClientRect(); const r = st.getBoundingClientRect(); return document.getElementById('controls-row').contains(st) && !document.getElementById('doc-bar').contains(st) && r.right <= aa.left + 1 && r.width > 0; })()`));
   check('dirty dot sits immediately right of the file name', await ev(`(() => { const t = document.getElementById('doc-title').getBoundingClientRect(); const d = document.getElementById('dirty-dot').getBoundingClientRect(); const c = document.getElementById('btn-close-doc').getBoundingClientRect(); return d.left >= t.right - 1 && (d.left - t.right) < 16 && d.right < c.left; })()`));
-  check('bottom bar has no New/Open buttons', await ev(`document.getElementById('btn-new') === null && document.getElementById('btn-open') === null`));
+  check('New/Open hidden in the editor bottom bar (start page only)', await ev(`document.getElementById('btn-new').classList.contains('hidden') && document.getElementById('btn-open').classList.contains('hidden') && !document.getElementById('btn-save').classList.contains('hidden')`));
+  check('release button hidden in editor mode (start page only)', await ev(`document.getElementById('btn-release').classList.contains('hidden')`));
   check('bottom bar has no Wrap button', await ev(`!document.getElementById('controls-row').contains(document.getElementById('btn-wrap'))`));
   await ev(`document.dispatchEvent(new KeyboardEvent('keydown', {key:'s', ctrlKey:true, bubbles:true, cancelable:true}))`);
   await sleep(200);
@@ -205,7 +216,7 @@ try {
   // new untitled (via the start page now) -> save as modal (demo)
   await ev(`document.getElementById('btn-close-doc').click()`);
   await sleep(200);
-  await ev(`document.getElementById('btn-new-home').click()`);
+  await ev(`document.getElementById('btn-new').click()`);
   await sleep(200);
   check('untitled doc bar', (await ev(`document.getElementById('doc-title').textContent`)) === 'Untitled');
   await ev(`(() => { const e = document.getElementById('editor'); e.value = 'hello\\nworld'; e.dispatchEvent(new Event('input', {bubbles:true})); })()`);
@@ -239,32 +250,27 @@ try {
   const listNames = await ev(`Array.from(document.querySelectorAll('.file-row .row-title')).map(e => e.textContent).join(',')`);
   check('todo.txt in recents right after pinned block', listNames.startsWith('shoot-notes.txt,todo.txt,'), listNames);
 
-  // invalid extension rejected
-  await ev(`(() => { const i = document.getElementById('address'); i.value = 'C:\\\\media\\\\movie.mp4'; })()`);
-  await ev(`document.getElementById('btn-go').click()`);
-  await sleep(200);
-  check('mp4 rejected with notice', /plain-text/.test(await ev(`document.getElementById('notice').textContent`)));
+  // invalid extension rejected inside the path-entry sheet (modal stays open)
+  await openViaPathModal('C:\\media\\movie.mp4');
+  check('mp4 rejected in path sheet error', /plain-text/.test(await ev(`document.getElementById('path-modal-error').textContent`)));
+  check('path sheet still open after reject', await ev(`!document.getElementById('modal-path').classList.contains('hidden')`));
+  await ev(`document.getElementById('btn-path-cancel').click()`);
+  await sleep(150);
   check('still on home after reject', await ev(`!document.getElementById('home').classList.contains('hidden')`));
 
-  // missing file notice
-  await ev(`(() => { const i = document.getElementById('address'); i.value = 'C:\\\\Users\\\\Demo\\\\Documents\\\\CepNotes\\\\missing.txt'; })()`);
-  await ev(`document.getElementById('btn-go').click()`);
-  await sleep(200);
+  // missing file notice (via the path sheet)
+  await openViaPathModal('C:\\Users\\Demo\\Documents\\CepNotes\\missing.txt');
   check('missing file notice', /not found/i.test(await ev(`document.getElementById('notice').textContent`)));
 
-  // open by relative name (notes folder)
-  await ev(`(() => { const i = document.getElementById('address'); i.value = 'voiceover.srt'; })()`);
-  await ev(`document.getElementById('btn-go').click()`);
-  await sleep(300);
+  // open by relative name (notes folder) via the path sheet
+  await openViaPathModal('voiceover.srt');
   check('relative path opens from notes folder', (await ev(`document.getElementById('doc-title').textContent`)) === 'voiceover.srt');
   check('srt icon/content ok', (await ev(`document.getElementById('editor').value`)).includes('00:00:01,000'));
 
   // back home clean; a quoted path unwraps and opens
   await ev(`document.getElementById('btn-close-doc').click()`);
   await sleep(200);
-  await ev(`(() => { const i = document.getElementById('address'); i.value = '"C:\\\\Users\\\\Demo\\\\Documents\\\\CepNotes\\\\ideas.md"'; })()`);
-  await ev(`document.getElementById('btn-go').click()`);
-  await sleep(300);
+  await openViaPathModal('"C:\\Users\\Demo\\Documents\\CepNotes\\ideas.md"');
   check('quoted path opens', (await ev(`document.getElementById('doc-title').textContent`)) === 'ideas.md');
   await ev(`document.getElementById('btn-close-doc').click()`);
   await sleep(200);
@@ -282,6 +288,28 @@ try {
   await sleep(200);
   await ev(`(() => { const e = document.getElementById('editor'); e.focus(); e.setSelectionRange(0,0); e.dispatchEvent(new KeyboardEvent('keydown', {key:'Tab', bubbles:true, cancelable:true})); })()`);
   check('Tab inserted at caret', (await ev(`document.getElementById('editor').value`)).startsWith('\t'));
+
+  // Empty start page: "No files yet." centered; gone when files exist (checked above)
+  await ev(`localStorage.removeItem('cepnotes.files'); localStorage.removeItem('cepnotes.lastFile');`);
+  await send('Page.reload');
+  for (let i = 0; i < 40; i++) { if ((await ev('document.readyState').catch(() => null)) === 'complete') break; await sleep(250); }
+  await sleep(500);
+  check('empty list shows centered No files yet.', await ev(`(() => { const el = document.querySelector('.home-empty'); if (!el) return false; const r = el.getBoundingClientRect(); const cy = r.top + r.height / 2; const vy = window.innerHeight / 2; return el.textContent.includes('No files yet') && Math.abs(cy - vy) < 40 && document.querySelectorAll('.file-row').length === 0; })()`));
+
+  // Release popover: two link buttons, no version check anywhere
+  check('no update-check machinery remains', await ev(`document.getElementById('btn-check-update') === null && document.getElementById('release-status') === null && !document.getElementById('btn-release').classList.contains('update-available')`));
+  await ev(`document.getElementById('btn-release').click()`);
+  await sleep(200);
+  check('release popover opens from start page', await ev(`!document.getElementById('release-pop').classList.contains('hidden')`));
+  await shot('release-popover.png');
+  check('popover has [k0v3R] and [Releases] side by side', await ev(`(() => { const a = document.getElementById('btn-author'); const r = document.getElementById('btn-releases'); if (!a || !r) return false; const ra = a.getBoundingClientRect(); const rr = r.getBoundingClientRect(); return a.textContent.trim() === 'k0v3R' && r.textContent.trim() === 'Releases' && ra.right <= rr.left + 1 && Math.abs(ra.top - rr.top) < 3; })()`));
+  await ev(`(() => { window.__opened = null; window.open = function (u) { window.__opened = u; return null; }; })()`);
+  await ev(`document.getElementById('btn-author').click()`);
+  check('k0v3R button opens the author profile', String(await ev(`window.__opened`)) === 'https://github.com/k0v3R');
+  await ev(`document.getElementById('btn-releases').click()`);
+  check('Releases button opens the releases page', String(await ev(`window.__opened`)) === 'https://github.com/k0v3R/CepNotes/releases');
+  await ev(`document.dispatchEvent(new KeyboardEvent('keydown', {key:'Escape', bubbles:true, cancelable:true}))`);
+  check('Escape closes release popover', await ev(`document.getElementById('release-pop').classList.contains('hidden')`));
 
   console.log(`\n${passed} passed, ${failed} failed`);
 } finally {

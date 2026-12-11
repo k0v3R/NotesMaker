@@ -1,6 +1,6 @@
 # Functional Specification — Cep Notes
 
-Version: 0.2.3 · Status: implemented · Panel ID: `com.cepnotes.panel`
+Version: 0.2.4 · Status: implemented · Panel ID: `com.cepnotes.panel`
 
 ## 1. Purpose
 
@@ -15,7 +15,7 @@ narrow: one file at a time, plain text only, explicit saving, no network.
 ### 2.1 Must have
 | # | Requirement |
 |---|---|
-| R1 | Open a text file from disk: native browse dialog, drag-and-drop onto the panel, or a pasted full path on the start page |
+| R1 | Open a text file from disk: native browse dialog (bottom-bar **Open**), drag-and-drop onto the panel, or a typed path in the fallback path-entry sheet |
 | R2 | Create a new untitled note in the panel and save it to a chosen path |
 | R3 | Edit the open file in a text editor surface with an honest dirty state: unsaved changes are marked, and closing/opening/creating over them asks first (Save / Discard / Cancel) |
 | R4 | Save in place preserving path, line endings (CRLF/LF), UTF-8 BOM and UTF-16LE encoding; Save as to a new path, creating parent folders, confirming overwrites |
@@ -25,7 +25,7 @@ narrow: one file at a time, plain text only, explicit saving, no network.
 ### 2.2 Also included (per product decision)
 | # | Requirement |
 |---|---|
-| N1 | Bottom control bar (editor open only): save · save-as · open-in-system-editor (left) · status `Ln/Col \| chars` · appearance (Aa) (right); the Word Wrap / Status Bar toggles and font size live in the Aa popover |
+| N1 | Bottom control bar (always visible): start page — New · Open (left) · release button (right, start page only); editor — save · save-as · open-in-system-editor (left) · status `Ln/Col \| chars` · appearance (Aa) (right); the Word Wrap / Status Bar toggles and font size live in the Aa popover |
 | N2 | Uniform surface palette for chrome: toolbars and page share one host-matched background ([ADR-0001](adr/ADR-0001-filesystem-via-embedded-node.md)) |
 | N3 | Local debug install script + signed ZXP build script |
 | N4 | `Ln/Col \| total chars` status in the bottom bar, left of Aa (toggleable via *Status Bar* in the Aa popover); `Tab` inserts a tab; resume of the last open file on panel reopen |
@@ -35,25 +35,26 @@ narrow: one file at a time, plain text only, explicit saving, no network.
 - Multiple simultaneously open files / tabs — switching goes through the start page
 - Find & replace, spell-checking, syntax highlighting — a notepad, not an IDE
 - Encoding conversion UI beyond the automatic Windows-1251 → UTF-8 re-save (with a notice)
-- Any network access — the panel itself performs **zero** network requests
+- Any network access — the panel itself performs **zero** network requests (the release popover's links open in the default browser, §3.11)
 - Support for hosts other than Premiere Pro
 
 ## 3. Functional behavior
 
 ### 3.1 Opening files
-- **Browse** (folder button) asks the host for a file via
-  ExtendScript `File.openDialog` (through `CSInterface.evalScript`). If the
-  host dialog is unavailable or errors, a path-entry sheet appears instead.
-  Cancelling the native dialog is a silent no-op.
+- **Browse** (folder button in the bottom bar on the start page) asks the
+  host for a file via ExtendScript `File.openDialog` (through
+  `CSInterface.evalScript`). If the host dialog is unavailable or errors, a
+  path-entry sheet appears instead. Cancelling the native dialog is a
+  silent no-op.
 - **Drag-and-drop** a file onto the panel uses `file.path` when CEF exposes
-  it; when it does not, a notice explains the path or browse alternatives.
-- **Path input** on the start page accepts a full Windows path (a value
-  wrapped in quotes is unwrapped; `/` is treated as `\`). A **bare file
-  name** or relative path resolves inside the default notes folder —
+  it; when it does not, a notice explains the Open alternative.
+- The **path-entry sheet** accepts a full Windows path (a value wrapped in
+  quotes is unwrapped; `/` is treated as `\`). A **bare file name** or
+  relative path resolves inside the default notes folder —
   `%USERPROFILE%\Documents\CepNotes` in Premiere, the demo equivalent in a
-  dev browser. The **×** at the right edge of the input (visible while it
-  has text) clears it and refocuses it. Enter and **Open** submit.
-- Every path — from input, dialog, drop, or the stored recents — passes
+  dev browser. Enter or the apply button submits; invalid paths are
+  reported inside the sheet.
+- Every path — from dialog, drop, sheet, or the stored recents — passes
   through one validator (`parseTextPath`): unsupported characters and
   folder-shaped inputs are rejected with an inline notice before any read.
 - Accepted extensions: `txt text md markdown log srt vtt cue ass csv tsv
@@ -83,11 +84,14 @@ narrow: one file at a time, plain text only, explicit saving, no network.
   between wrapped lines and a horizontally scrolling long-line mode.
   New/Open are **not** in the editor's bottom bar — they live on the
   start page; close the file (×) to get back there.
-- The bottom bar appears only while a file is open; the start page has no
-  controls strip. At its right edge, just left of **Aa**, the **status**
-  shows `Ln …, Col … | <total> chars` (separator `|`), unless the
-  *Status Bar* toggle is off (tooltip: total lines/characters and
-  non-UTF-8 source encoding).
+- The bottom bar is **always visible**. On the start page its left edge
+  holds **New** and **Open**; in the editor, save · save-as ·
+  open-in-system-editor. At the right edge, just left of **Aa**, the
+  editor's **status** shows `Ln …, Col … | <total> chars` (separator `|`),
+  unless the *Status Bar* toggle is off (tooltip: total lines/characters
+  and non-UTF-8 source encoding). The **release button** (§3.11) is on
+  the start page only (far right of the bottom bar); it is hidden while
+  editing.
 
 ### 3.4 Saving
 - **Save** writes the buffer to the file's path when it has one;
@@ -118,14 +122,14 @@ narrow: one file at a time, plain text only, explicit saving, no network.
   buffer stays open and dirty — nothing is silently dropped.
 
 ### 3.6 Start page, recents and pins
-- The start page (shown when no file is open) has the row-1 path entry on
-  top and lists recent files below: type-colored icon + **file name** +
-  dimmed **full path** (the tooltip carries the whole path). Clicking a row
-  opens the file. Below the list: a short hint, vertically centred in the
-  leftover height (pushed below a long list, never overlapped). An empty
-  list shows a centred *No files yet.*
+- The start page (shown when no file is open) lists recent files:
+  type-colored icon + **file name** + dimmed **full path** (the tooltip
+  carries the whole path). Clicking a row opens the file. There is no
+  header row and no hint block; while the list is empty, *No files yet.*
+  sits **centred** in the page, and it disappears as soon as a first file
+  is added.
 - The start page is chrome: its text **cannot be selected** and
-  **right-click does nothing**; the path input keeps its normal menu.
+  **right-click does nothing**.
 - Every opened/saved file is stored as `{ path, name, pinned, openedAt }`
   (deduplicated by case-insensitive path) in localStorage under a
   `cepnotes.`-prefixed key. Unpinned entries are capped at **10**;
@@ -176,9 +180,21 @@ narrow: one file at a time, plain text only, explicit saving, no network.
   belong to Premiere while the panel has focus, and hijacking them would
   break the host. Every action is a toolbar button.
 - What remains is basic input behavior, not shortcuts: **Enter** submits
-  the path inputs, **Escape** closes the modal sheets (cancelling their
+  the path sheet, **Escape** closes the modal sheets (cancelling their
   pending action) or the Aa popover, and **Tab** in the editor inserts a
   tab at the caret.
+
+### 3.11 Release button & links
+- On the **start page only**, the bottom bar's right side holds a
+  **release button** (tag icon; hidden while editing). Its tooltip shows
+  the running version (*Cep Notes vX.Y.Z*). Clicking it opens a small
+  popover (like the Aa one, anchored bottom-right) — it does not navigate
+  anywhere by itself.
+- The popover holds two link buttons side by side: **k0v3R** (the
+  author's GitHub profile, `github.com/k0v3R`) and **Releases**
+  (`github.com/k0v3R/CepNotes/releases`). Both open in the default
+  browser. There is no update check and no network request from the
+  panel itself.
 
 ## 4. Error & edge behavior
 
@@ -195,7 +211,7 @@ narrow: one file at a time, plain text only, explicit saving, no network.
 | Unsaved buffer + close/open/new | Save / Discard / Cancel sheet; Cancel keeps everything |
 | localStorage unavailable | Panel works; recents/appearance/wrap persistence silently disabled |
 | Windows-1251 file | Opens decoded; next save writes UTF-8 and the notice says so |
-| Panel too narrow | Toolbar icons stay; the path input shrinks; the 240 px minimum keeps the bottom-bar status and Aa clear of the edge buttons |
+| Panel too narrow | Toolbar icons stay; titles/paths ellipsis-truncate; the 240 px minimum keeps the bottom-bar status, release button and Aa clear of the edge buttons |
 
 ## 5. Target environment
 
@@ -209,9 +225,10 @@ narrow: one file at a time, plain text only, explicit saving, no network.
 
 ## 6. Privacy
 
-The panel performs **no network activity at all** — no requests, no
-analytics, no accounts. Its only I/O is local: reading and writing the
-text files the user explicitly opens or saves, through Premiere's embedded
+The panel performs **no network requests at all** — no analytics, no
+accounts (the release popover's links open in the default browser, as in
+any browser). Its only I/O is local: reading and writing the text
+files the user explicitly opens or saves, through Premiere's embedded
 Node runtime, plus its own CEP-profile localStorage state (recents, pins,
 appearance, wrap, resume pointer). Outside Premiere, the dev-browser
 fallback keeps demo files in localStorage instead of touching a disk.

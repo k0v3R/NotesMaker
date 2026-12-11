@@ -4,6 +4,22 @@ All notable changes to this project are documented in this file.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/).
 
+## [0.2.4] - 2026-12-11
+
+### Added
+- **Release button** on the start page (bottom bar, right side; hidden
+  while editing): its tooltip shows the running version, and a click
+  opens a small popover (like Aa) with two link buttons — **k0v3R** and
+  **Releases** — opening the author's GitHub profile and the releases
+  page in the default browser
+
+### Changed
+- Start page decluttered: the hints are gone, the address row (path
+  input + Open text button) removed from the header; **No files yet.**
+  sits centered only while the list is empty. **New** and **Open** moved
+  to the bottom bar's left edge (start page); the bottom bar is now
+  visible in both modes, with mode-specific button clusters
+
 ## [0.2.3] - 2026-12-11
 
 ### Added

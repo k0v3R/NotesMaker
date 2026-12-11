@@ -13,7 +13,11 @@ opt out of.
   4 MB maximum, binary-looking content refused.
 - **Its own local state** (below), stored in the extension's CEP profile
   (`localStorage` for `com.cepnotes`) on this machine. It never leaves the
-  machine: no sync, no upload, no third-party calls.
+  machine: no sync, no upload.
+- **Two outbound links, only when clicked**: the release popover's
+  *k0v3R* and *Releases* buttons open GitHub pages in your default
+  browser. The panel itself sends nothing — no request carries
+  identifiers, cookies or file data.
 
 ## Local state inventory
 
@@ -29,8 +33,8 @@ opt out of.
 
 - No file contents beyond the file currently open in the editor (and the
   demo files in your own browser storage during development).
-- No paths are transmitted anywhere — there is no network code to transmit
-  them with.
+- No paths or file contents are transmitted anywhere — there is no network
+  code to transmit them with.
 - No usage statistics, identifiers, or device information.
 - The native open/save dialogs are the host's (Premiere/Windows) own UI;
   whatever they show is between you and your operating system.

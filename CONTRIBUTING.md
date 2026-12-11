@@ -40,8 +40,10 @@ To re-install after changes, run the install script again (it overwrites).
   changes in `CHANGELOG.md` under `[Unreleased]`.
 - Keep versions in sync when bumping: `com.cepnotes/CSXS/manifest.xml`
   (bundle + extension), `scripts/build-zxp.ps1` (`$Version`),
-  `com.cepnotes/index.html` cache-busters (`?v=XYZ`), the README version
-  badge, `docs/SPEC.md`, and `CHANGELOG.md`. CI checks all of these.
+  `com.cepnotes/js/main.js` (`CURRENT_VERSION`, used by the release
+  check), `com.cepnotes/index.html` cache-busters (`?v=XYZ`), the README
+  version badge, `docs/SPEC.md`, and `CHANGELOG.md`. CI checks all of
+  these (`tests/static-checks.py`).
 
 ## Testing
 
