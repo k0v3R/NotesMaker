@@ -63,8 +63,8 @@ and the document bar (editor); the bottom bar exists only in editor mode:
 │   └── #modal-overlay                confirm sheet / path-entry sheet
 ├── #controls-row (bottom bar, editor only)
 │     save · save-as · external — status (Ln/Col | chars) — Aa
-└── #appearance-pop (editor only)     theme swatches · Sans/Serif/Mono · [Word Wrap][Status Bar]
-                                      font size · line spacing (rows fill the width)
+└── #appearance-pop (editor only)     theme swatches · Sans/Serif/Mono · font size · line spacing
+                                      [Word Wrap][Status Bar] at the bottom (rows fill the width)
 ```
 
 Theming: CSS custom properties (`--bg`, `--fg`, `--accent`, …) re-skinned by
@@ -86,7 +86,7 @@ Single vanilla ES2017 module, no dependencies. Areas:
 | Files store | `getFiles/persistFiles/normalizeFiles` — `{path, name, pinned, openedAt}`; pinned first, most-recent rest, unpinned capped at 10 |
 | Save flows | `saveCurrent/writeCurrentTo/startSaveAs/handleSaveAsTarget` — native `File.saveDialog` first, path-sheet fallback, overwrite confirmation (§4) |
 | Dirty guard | `guardUnsaved()` — one confirmation sheet for close/open/new; a cancelled Save-as abandons the queued switch |
-| Appearance | `applyAppearance()` — theme presets, Sans/Serif/Mono, [Word Wrap]/[Status Bar] toggles, font size 10–32, line spacing 1–3, CSS vars on `#editor-wrap`; `applyWrap()`/`updateStatus()` render the toggles' effects |
+| Appearance | `applyAppearance()` — theme presets, Sans/Serif/Mono, font size 10–32, line spacing 1–3, [Word Wrap]/[Status Bar] toggles at the popover bottom, CSS vars on `#editor-wrap`; `applyWrap()`/`updateStatus()` render the toggles' effects |
 | Theming | `applyHostTheme()` via CSInterface — uniform chrome, live on `ThemeColorChanged` |
 | Host dialogs | `nativeOpenDialog/nativeSaveDialog` — ExtendScript `File.*Dialog` via `evalScript`; protocol `''` = cancelled, `null` = unavailable (fallback) |
 

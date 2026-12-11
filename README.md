@@ -8,7 +8,7 @@ Open, create, edit and save text files — scripts, shot lists, subtitle
 drafts, voiceover notes — right inside the editing UI, without switching
 windows.
 
-[![Version](https://img.shields.io/badge/version-0.2.1-2d8ceb?style=flat-square)](https://github.com/k0v3R/CepNotes/releases)
+[![Version](https://img.shields.io/badge/version-0.2.2-2d8ceb?style=flat-square)](https://github.com/k0v3R/CepNotes/releases)
 [![CI](https://github.com/k0v3R/CepNotes/actions/workflows/ci.yml/badge.svg)](https://github.com/k0v3R/CepNotes/actions/workflows/ci.yml)
 [![License](https://img.shields.io/badge/license-MIT-2d8ceb?style=flat-square)](LICENSE)
 [![Platform](https://img.shields.io/badge/platform-Windows-0078D4?style=flat-square)](docs/INSTALL.md)
@@ -99,9 +99,10 @@ UI works on real files).*
 4. Closing, opening or creating while the buffer is dirty asks
    **Save / Discard / Cancel** first — nothing is lost silently.
 5. The **Aa** popover switches the editing surface between Dark / Light /
-   Sepia, Sans / Serif / Mono, the side-by-side **Word Wrap** / **Status
-   Bar** toggles, `A−`/`A+` font size, and line spacing 1–3. New/Open live
-   on the start page — close the file (×) to get back there.
+   Sepia, Sans / Serif / Mono, `A−`/`A+` font size, line spacing 1–3, and
+   — at its very bottom — the side-by-side **Word Wrap** / **Status Bar**
+   toggles. New/Open live on the start page — close the file (×) to get
+   back there.
 6. Pin the files you always need — they stay on the start page no matter
    how many others you open. On reopen the panel resumes the last file.
 

@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <title>Cep Notes</title>
-  <link rel="stylesheet" href="css/style.css?v=021">
+  <link rel="stylesheet" href="css/style.css?v=022">
 </head>
 <body>
   <div id="app">
@@ -113,7 +113,7 @@
       <button id="btn-appearance" type="button" title="Editor appearance" aria-label="Editor appearance">Aa</button>
     </div>
 
-    <!-- Editor appearance popover (theme · font · Word Wrap/Status Bar · font size · line spacing) -->
+    <!-- Editor appearance popover (theme · font · font size · line spacing · Word Wrap/Status Bar) -->
     <div id="appearance-pop" class="hidden" role="dialog" aria-label="Editor appearance">
       <div class="pop-label">Theme</div>
       <div class="pop-row">
@@ -127,11 +127,6 @@
         <button class="seg-btn" data-font="serif" type="button">Serif</button>
         <button class="seg-btn" data-font="mono" type="button">Mono</button>
       </div>
-      <div class="pop-label">Display</div>
-      <div class="pop-row pop-row--pair">
-        <button id="btn-wrap" type="button" class="seg-btn toggle-btn active" title="Word wrap on — click to scroll horizontally" aria-label="Word wrap">Word Wrap</button>
-        <button id="btn-show-status" type="button" class="seg-btn toggle-btn active" title="Show Ln/Col and the character count in the bottom bar" aria-label="Status bar">Status Bar</button>
-      </div>
       <div class="pop-label">Font size</div>
       <div class="pop-row">
         <button id="btn-font-out" type="button" class="seg-btn line-step" title="Smaller text" aria-label="Smaller text">A&minus;</button>
@@ -144,10 +139,15 @@
         <button id="line-value" type="button" class="line-value" title="Reset line spacing (1.5)" aria-label="Reset line spacing">1.5</button>
         <button id="line-up" type="button" class="seg-btn line-step" title="Looser lines" aria-label="Looser lines">+</button>
       </div>
+      <div class="pop-label">Display</div>
+      <div class="pop-row pop-row--pair">
+        <button id="btn-wrap" type="button" class="seg-btn toggle-btn active" title="Word wrap on — click to scroll horizontally" aria-label="Word wrap">Word Wrap</button>
+        <button id="btn-show-status" type="button" class="seg-btn toggle-btn active" title="Show Ln/Col and the character count in the bottom bar" aria-label="Status bar">Status Bar</button>
+      </div>
     </div>
 
   </div>
   <script src="js/CSInterface.js"></script>
-  <script src="js/main.js?v=021"></script>
+  <script src="js/main.js?v=022"></script>
 </body>
 </html>

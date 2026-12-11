@@ -4,6 +4,12 @@ All notable changes to this project are documented in this file.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/).
 
+## [0.2.2] - 2026-12-11
+
+### Changed
+- The **Word Wrap / Status Bar** toggle row moved to the very bottom of
+  the Aa popover, below line spacing
+
 ## [0.2.1] - 2026-12-11
 
 ### Changed

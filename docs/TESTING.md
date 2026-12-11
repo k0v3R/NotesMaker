@@ -125,9 +125,9 @@ order; §1–§4 are the core.
 - [ ] The popover closes on **any click outside it** (chrome and editor)
       and on Escape
 - [ ] **Word Wrap** and **Status Bar** sit **side by side** as two toggle
-      buttons in the Aa popover (**above** font size), accent-filled when
-      on: Word Wrap on = lines wrap inside the panel, off = long lines
-      scroll horizontally
+      buttons at the **very bottom** of the Aa popover (below line
+      spacing), accent-filled when on: Word Wrap on = lines wrap inside
+      the panel, off = long lines scroll horizontally
 - [ ] **Status Bar** toggle: off hides the whole `Ln/Col | chars` status
       from the bottom bar (left of Aa); on shows it again; the choice
       persists
@@ -160,7 +160,7 @@ Serve `com.cepnotes/` over any static server and open it in Chrome/Edge:
 - [ ] In DevTools console: `window.cep_node` exists and
       `cep_node.require('fs')` works (Premiere's embedded Node 12/14/17);
       no bare global `require` is used by the panel
-- [ ] `scripts\build-zxp.ps1` produces `dist\CepNotes-0.2.1.zxp`, passes the
+- [ ] `scripts\build-zxp.ps1` produces `dist\CepNotes-0.2.2.zxp`, passes the
       script's `-verify` check, and unpacks as a valid ZIP with the same
       files (and **no** `.debug`)
 
