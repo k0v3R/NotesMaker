@@ -108,7 +108,7 @@ step fails, and a self-signed personal cert does not need one.
 
 Options on a target machine:
 - **ExManCmd** (Adobe Extension Manager command line, bundled with CEP
-  development): `ExManCmd.exe /install dist\CepNotes-0.2.2.zxp`
+  development): `ExManCmd.exe /install dist\CepNotes-0.2.3.zxp`
 - Any third-party ZXP installer (e.g. Anastasiy's Extension Manager)
 - Manual: a `.zxp` is a ZIP — for personal debug installs §2 is simpler.
 
@@ -127,7 +127,7 @@ certificate and re-run the same script — nothing else changes.
 | Browse/Save-as native dialog does not appear | The panel falls back to a path-entry sheet — type the full path there; also verify in DevTools console that `window.cep_node` and `CSInterface` exist |
 | "File not found" for a file that exists | Use the full path with drive letter (bare names resolve to `%USERPROFILE%\Documents\CepNotes`); check the extension is in the plain-text allow-list |
 | Save fails with access denied | The folder/file is read-only or locked by another app; save-as to a writable path (`Documents\CepNotes` always works) |
-| Cyrillic text garbled | Legacy Windows-1251 should decode automatically — if not, the file is probably UTF-8 and the editor shows what is on disk; check the status tooltip in the doc bar |
+| Cyrillic text garbled | Legacy Windows-1251 should decode automatically — if not, the file is probably UTF-8 and the editor shows what is on disk; check the bottom-bar status tooltip (left of Aa) |
 
 ## 6. Debug mode
 

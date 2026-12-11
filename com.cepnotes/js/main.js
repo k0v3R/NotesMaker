@@ -1151,8 +1151,7 @@
     // The editor's own scrollbar follows the appearance theme (square thumb).
     root.setProperty('--thumb', colors.thumb);
     root.setProperty('--thumb-hover', colors.thumbHover);
-    // Chrome dim text must stay readable on the editor theme in doc mode —
-    // no: chrome keeps the host palette; only the editing surface changes.
+    // Chrome keeps the host palette; only the editing surface changes.
     btnFontLabel.textContent = appearance.fontSize + ' px';
     renderAppearanceUi();
   }

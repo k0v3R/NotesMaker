@@ -1,6 +1,6 @@
 # Functional Specification — Cep Notes
 
-Version: 0.2.2 · Status: implemented · Panel ID: `com.cepnotes.panel`
+Version: 0.2.3 · Status: implemented · Panel ID: `com.cepnotes.panel`
 
 ## 1. Purpose
 
@@ -195,7 +195,7 @@ narrow: one file at a time, plain text only, explicit saving, no network.
 | Unsaved buffer + close/open/new | Save / Discard / Cancel sheet; Cancel keeps everything |
 | localStorage unavailable | Panel works; recents/appearance/wrap persistence silently disabled |
 | Windows-1251 file | Opens decoded; next save writes UTF-8 and the notice says so |
-| Panel too narrow | Toolbar icons stay; the path input shrinks; the 240 px minimum keeps the bottom-bar center group clear of the edge buttons |
+| Panel too narrow | Toolbar icons stay; the path input shrinks; the 240 px minimum keeps the bottom-bar status and Aa clear of the edge buttons |
 
 ## 5. Target environment
 

@@ -45,9 +45,16 @@ To re-install after changes, run the install script again (it overwrites).
 
 ## Testing
 
-- Run through [docs/TESTING.md](docs/TESTING.md) — §7 in a dev browser,
-  §0–§6 inside Premiere (the host-dialog and real-filesystem paths can
-  only be verified there).
+- Automated tests in `tests/` (see
+  [docs/TESTING.md §9](docs/TESTING.md#9-automated-tests-no-premiere-needed)):
+  `python tests\static-checks.py` (the CI gate — XML, version sync,
+  ES2017 baseline, id wiring, doc links), `node tests\browser-test.mjs`
+  (full UI in headless Edge/Chrome against the demo filesystem; also
+  refreshes `docs/screenshots/`), and `node tests\node-backend-test.mjs`
+  (encodings/EOL/rejections through a `cep_node` shim).
+- Manual checklist in [docs/TESTING.md](docs/TESTING.md) — §7 in a dev
+  browser, §0–§6 inside Premiere (the host-dialog and real-filesystem
+  paths can only be verified there).
 - `node --check com.cepnotes/js/main.js` must pass; the XML files must be
   well-formed; `scripts\build-zxp.ps1` must produce a verifiable `.zxp`.
 

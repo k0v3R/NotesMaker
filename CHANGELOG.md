@@ -4,6 +4,20 @@ All notable changes to this project are documented in this file.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/).
 
+## [0.2.3] - 2026-12-11
+
+### Added
+- Automated tests in `tests/`: `static-checks.py` (now the CI gate —
+  XML, version sync, ES2017 baseline, HTML↔JS id wiring, doc-link
+  resolution), `browser-test.mjs` (full UI in headless Edge/Chrome via
+  CDP against the demo filesystem; regenerates `docs/screenshots/`),
+  and `node-backend-test.mjs` (encodings/EOL/rejections through a
+  `cep_node` shim). See TESTING.md §9.
+
+### Fixed
+- Documentation audit: dropped stale references to the bottom-bar
+  center group and the document-bar status tooltip
+
 ## [0.2.2] - 2026-12-11
 
 ### Changed

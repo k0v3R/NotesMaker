@@ -160,11 +160,44 @@ Serve `com.cepnotes/` over any static server and open it in Chrome/Edge:
 - [ ] In DevTools console: `window.cep_node` exists and
       `cep_node.require('fs')` works (Premiere's embedded Node 12/14/17);
       no bare global `require` is used by the panel
-- [ ] `scripts\build-zxp.ps1` produces `dist\CepNotes-0.2.2.zxp`, passes the
+- [ ] `scripts\build-zxp.ps1` produces `dist\CepNotes-0.2.3.zxp`, passes the
       script's `-verify` check, and unpacks as a valid ZIP with the same
       files (and **no** `.debug`)
 
-## 9. Matrix note
+## 9. Automated tests (no Premiere needed)
+
+Three test scripts live in `tests/` and run against the repository as-is
+(Node ≥ 18; the browser tests also need Edge or Chrome — set
+`CEPNOTES_BROWSER` to override the auto-detected executable):
+
+```powershell
+node --check com.cepnotes\js\main.js        # syntax
+python tests\static-checks.py               # XML, versions, images, ES2017, id wiring, doc links (also runs in CI)
+node tests\browser-test.mjs                 # full UI against the demo filesystem (CDP); refreshes docs\screenshots\
+node tests\node-backend-test.mjs            # Node backend via a cep_node shim: encodings, EOL, rejections, save-as
+```
+
+- `tests/static-checks.py` — the CI gate: manifest/`.debug` XML, version
+  consistency across manifest/build script/CHANGELOG/index/README/SPEC,
+  screenshot presence, CSInterface header, no `?.`/`??`, every
+  `getElementById` target present in `index.html` (no duplicate ids),
+  referenced resources exist, and every relative markdown link resolves.
+- `tests/browser-test.mjs` — serves the panel locally and drives headless
+  Edge/Chrome via CDP: open/edit/save against the demo filesystem,
+  dirty guard (incl. Escape), recents/pins, Aa popover (themes, fonts,
+  font size, line spacing, Word Wrap/Status Bar toggles), path pipeline
+  (relative/quoted/invalid/missing), Tab insertion. It also regenerates
+  the screenshots in `docs/screenshots/` — commit them if they changed.
+- `tests/node-backend-test.mjs` — injects a callback-style `cep_node`
+  shim before load so the real Node backend branch runs end-to-end:
+  UTF-8 BOM / Windows-1251 → UTF-8 / UTF-16LE round-trips, CRLF/LF
+  preservation, > 4 MB / folder / binary rejections, nested-folder
+  creation, overwrite confirmation.
+- What automation cannot cover: the native ExtendScript dialogs and
+  real-disk behavior inside Premiere — §0–§6 above remain the manual
+  host checklist, and §8 the in-host developer checks.
+
+## 10. Matrix note
 
 The panel targets PPRO 14.4–current (CEP 10–12). If you have several
 Premiere versions available, repeat §1 and §3 on the oldest (2020) and the

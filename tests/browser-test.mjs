@@ -1,0 +1,291 @@
+/*
+  Browser UI test (dev-browser demo mode): serves com.cepnotes/ over local
+  HTTP, drives headless Edge/Chrome via CDP, exercises the whole panel
+  against the localStorage demo filesystem, and refreshes
+  docs/screenshots/. Needs Node >= 18 and Edge or Chrome installed
+  (override with CEPNOTES_BROWSER=/path/to/browser). Run:
+    node tests\browser-test.mjs
+*/
+import http from 'node:http';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { spawn } from 'node:child_process';
+import { fileURLToPath } from 'node:url';
+
+const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+const EXT = path.join(ROOT, 'com.cepnotes');
+const BROWSER_CANDIDATES = [
+  process.env.CEPNOTES_BROWSER,
+  'C:\\Program Files (x86)\\Microsoft\\Edge\\Application\\msedge.exe',
+  'C:\\Program Files\\Microsoft\\Edge\\Application\\msedge.exe',
+  'C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe',
+  'C:\\Program Files (x86)\\Google\\Chrome\\Application\\chrome.exe',
+  '/usr/bin/google-chrome', '/usr/bin/chromium', '/usr/bin/chromium-browser'
+].filter(Boolean);
+const BROWSER = BROWSER_CANDIDATES.find(p => fs.existsSync(p));
+if (!BROWSER) {
+  console.error('No Edge/Chrome found. Set CEPNOTES_BROWSER to the executable path.');
+  process.exit(2);
+}
+const PORT = 8097;
+const CDP = 9333;
+const SHOTS = path.join(ROOT, 'docs', 'screenshots');
+
+const MIME = { '.html': 'text/html; charset=utf-8', '.css': 'text/css; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.xml': 'text/xml; charset=utf-8' };
+const server = http.createServer((req, res) => {
+  const urlPath = decodeURIComponent(req.url.split('?')[0]);
+  const filePath = path.join(EXT, urlPath === '/' ? 'index.html' : urlPath);
+  if (!filePath.startsWith(EXT) || !fs.existsSync(filePath) || fs.statSync(filePath).isDirectory()) { res.writeHead(404); res.end(); return; }
+  res.writeHead(200, { 'Content-Type': MIME[path.extname(filePath)] || 'application/octet-stream' });
+  fs.createReadStream(filePath).pipe(res);
+});
+await new Promise(r => server.listen(PORT, '127.0.0.1', r));
+
+const profile = path.join(os.tmpdir(), 'cn-edge-profile-test');
+fs.rmSync(profile, { recursive: true, force: true });
+const edge = spawn(BROWSER, [
+  '--headless', '--disable-gpu', '--no-sandbox',
+  '--remote-debugging-port=' + CDP,
+  '--user-data-dir=' + profile,
+  '--window-size=420,560',
+  'http://127.0.0.1:' + PORT + '/index.html'
+], { stdio: 'ignore' });
+
+let passed = 0, failed = 0;
+function check(name, cond, extra) {
+  if (cond) { passed++; console.log('  ok  ' + name); }
+  else { failed++; console.log('FAIL  ' + name + (extra !== undefined ? ' :: ' + JSON.stringify(extra) : '')); }
+}
+
+let ws, seq = 0;
+const pending = new Map();
+function send(method, params = {}) {
+  return new Promise((resolve, reject) => {
+    const id = ++seq;
+    pending.set(id, { resolve, reject });
+    ws.send(JSON.stringify({ id, method, params }));
+  });
+}
+async function ev(expr) {
+  const r = await send('Runtime.evaluate', { expression: expr, returnByValue: true, awaitPromise: true });
+  if (r.exceptionDetails) throw new Error('evaluate failed: ' + JSON.stringify(r.exceptionDetails).slice(0, 600) + ' expr: ' + expr.slice(0, 120));
+  return r.result && r.result.value;
+}
+async function shot(name) {
+  const r = await send('Page.captureScreenshot', { format: 'png' });
+  fs.mkdirSync(SHOTS, { recursive: true });
+  fs.writeFileSync(path.join(SHOTS, name), Buffer.from(r.data, 'base64'));
+  console.log('  shot ' + name);
+}
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+
+try {
+  // wait for CDP
+  let targets = null;
+  for (let i = 0; i < 60; i++) {
+    try {
+      const res = await fetch('http://127.0.0.1:' + CDP + '/json/list');
+      targets = await res.json();
+      if (targets && targets.length) break;
+    } catch (e) { /* not up yet */ }
+    await sleep(300);
+  }
+  const page = targets.find(t => t.type === 'page');
+  ws = new WebSocket(page.webSocketDebuggerUrl);
+  await new Promise((res, rej) => { ws.onopen = res; ws.onerror = rej; });
+  ws.onmessage = (m) => {
+    const msg = JSON.parse(m.data);
+    if (msg.id && pending.has(msg.id)) {
+      const p = pending.get(msg.id); pending.delete(msg.id);
+      if (msg.error) p.reject(new Error(JSON.stringify(msg.error))); else p.resolve(msg.result);
+    }
+  };
+  await send('Runtime.enable');
+  await send('Page.enable');
+  for (let i = 0; i < 40; i++) {
+    const st = await ev('document.readyState').catch(() => null);
+    if (st === 'complete') break;
+    await sleep(250);
+  }
+  await sleep(600);
+
+  const consoleErrors = await ev(`(window.__errs||[]).join(' ')`);
+  check('page loaded, start page visible', await ev(`!document.getElementById('home').classList.contains('hidden')`));
+  check('demo hint visible (dev browser)', await ev(`!document.getElementById('demo-hint').classList.contains('hidden')`));
+  const rows = await ev(`document.querySelectorAll('.file-row').length`);
+  check('3 seeded files listed', rows === 3, rows);
+  const firstName = await ev(`document.querySelectorAll('.file-row')[0].querySelector('.row-title').textContent`);
+  check('first row is pinned shoot-notes.txt', firstName === 'shoot-notes.txt', firstName);
+  check('divider after pinned block', await ev(`!!document.querySelector('.file-list-divider')`));
+  const firstPath = await ev(`document.querySelectorAll('.file-row')[0].querySelector('.row-path').textContent`);
+  check('row shows full path', /shoot-notes\.txt$/.test(firstPath), firstPath);
+  await shot('start-page.png');
+
+  // open first row
+  await ev(`document.querySelectorAll('.file-row')[0].click()`);
+  await sleep(300);
+  check('editor visible after open', await ev(`!document.getElementById('editor-wrap').classList.contains('hidden')`));
+  check('doc title is shoot-notes.txt', (await ev(`document.getElementById('doc-title').textContent`)) === 'shoot-notes.txt');
+  const content = await ev(`document.getElementById('editor').value`);
+  check('editor content loaded', content.includes('Shoot notes'), content.slice(0, 40));
+  check('bottom bar visible in editor', await ev(`!document.getElementById('controls-row').classList.contains('hidden')`));
+  check('save disabled when clean', await ev(`document.getElementById('btn-save').disabled === true`));
+  await shot('editor.png');
+
+  // edit -> dirty -> Ctrl+S
+  await ev(`(() => { const e = document.getElementById('editor'); e.focus(); e.value += '\\nEdited line.'; e.dispatchEvent(new Event('input', {bubbles:true})); })()`);
+  check('dirty dot visible', await ev(`!document.getElementById('dirty-dot').classList.contains('hidden')`));
+  check('save enabled+dirty class when dirty', await ev(`document.getElementById('btn-save').disabled === false && document.getElementById('btn-save').classList.contains('dirty')`));
+  check('status shows Ln/Col', /Ln \d+, Col \d+/.test(await ev(`document.getElementById('doc-status').textContent`)));
+  check('status shows Ln/Col | chars with pipe separator', /Ln \d+, Col \d+ \| \d+ chars/.test(await ev(`document.getElementById('doc-status').textContent`)));
+  check('status lives in bottom bar, left of Aa', await ev(`(() => { const st = document.getElementById('doc-status'); const aa = document.getElementById('btn-appearance').getBoundingClientRect(); const r = st.getBoundingClientRect(); return document.getElementById('controls-row').contains(st) && !document.getElementById('doc-bar').contains(st) && r.right <= aa.left + 1 && r.width > 0; })()`));
+  check('dirty dot sits immediately right of the file name', await ev(`(() => { const t = document.getElementById('doc-title').getBoundingClientRect(); const d = document.getElementById('dirty-dot').getBoundingClientRect(); const c = document.getElementById('btn-close-doc').getBoundingClientRect(); return d.left >= t.right - 1 && (d.left - t.right) < 16 && d.right < c.left; })()`));
+  check('bottom bar has no New/Open buttons', await ev(`document.getElementById('btn-new') === null && document.getElementById('btn-open') === null`));
+  check('bottom bar has no Wrap button', await ev(`!document.getElementById('controls-row').contains(document.getElementById('btn-wrap'))`));
+  await ev(`document.dispatchEvent(new KeyboardEvent('keydown', {key:'s', ctrlKey:true, bubbles:true, cancelable:true}))`);
+  await sleep(200);
+  check('Ctrl+S is NOT intercepted (still dirty)', await ev(`!document.getElementById('dirty-dot').classList.contains('hidden')`));
+  await ev(`document.getElementById('btn-save').click()`);
+  await sleep(300);
+  check('dirty cleared after Save button', await ev(`document.getElementById('dirty-dot').classList.contains('hidden')`));
+  check('saved notice shown', (await ev(`document.getElementById('notice').textContent`)).includes('Saved shoot-notes.txt'));
+  const savedDemo = await ev(`(JSON.parse(localStorage.getItem('cepnotes.demoFiles')||'{}'))['c:\\\\users\\\\demo\\\\documents\\\\cepnotes\\\\shoot-notes.txt']`);
+  check('demo fs persisted edited text', typeof savedDemo === 'string' && savedDemo.includes('Edited line.'), savedDemo && savedDemo.slice(-30));
+
+  // font size controls live in the Aa popover now, not the bottom bar
+  check('font group NOT in bottom bar', await ev(`!document.getElementById('controls-row').contains(document.getElementById('btn-font-in'))`));
+  check('font group inside appearance popover', await ev(`document.getElementById('appearance-pop').contains(document.getElementById('btn-font-in'))`));
+
+  // appearance popover: theme + mono + font size
+  await ev(`document.getElementById('btn-appearance').click()`);
+  check('appearance popover open', await ev(`!document.getElementById('appearance-pop').classList.contains('hidden')`));
+  check('font size row sits above line spacing row', await ev(`(() => { const f = document.getElementById('btn-font-in').getBoundingClientRect(); const l = document.getElementById('line-down').getBoundingClientRect(); return f.bottom <= l.top + 1; })()`));
+  await shot('appearance-popover.png');
+  await ev(`document.getElementById('btn-font-in').click()`);
+  check('font label 13px after +', (await ev(`document.getElementById('btn-font-label').textContent`)).includes('13 px'));
+  await ev(`document.getElementById('btn-font-label').click()`);
+  check('font label resets to 12px', (await ev(`document.getElementById('btn-font-label').textContent`)).includes('12 px'));
+  await ev(`document.querySelector('[data-theme="light"]').click()`);
+  const edBg = await ev(`getComputedStyle(document.getElementById('editor-wrap')).getPropertyValue('--ed-bg')`);
+  check('light theme bg applied', /#ffffff|255/.test(edBg), edBg);
+  await ev(`document.querySelector('[data-font="mono"]').click()`);
+  const edFont = await ev(`document.getElementById('editor-wrap').style.getPropertyValue('--ed-font')`);
+  check('mono font applied', /Consolas/.test(edFont), edFont);
+  await ev(`document.querySelector('[data-theme="dark"]').click()`);
+  await ev(`document.querySelector('[data-font="sans"]').click()`);
+  await ev(`document.getElementById('line-up').click()`);
+  check('line spacing 1.75 after +', (await ev(`document.getElementById('line-value').textContent`)) === '1.75');
+  await ev(`document.getElementById('line-value').click()`);
+  check('line spacing resets 1.5', (await ev(`document.getElementById('line-value').textContent`)) === '1.5');
+  await ev(`document.dispatchEvent(new KeyboardEvent('keydown', {key:'Escape', bubbles:true, cancelable:true}))`);
+  check('Escape closes popover', await ev(`document.getElementById('appearance-pop').classList.contains('hidden')`));
+
+  // Word Wrap + Status Bar: two toggle buttons side by side in the Aa popover
+  check('Word Wrap + Status Bar buttons inside popover', await ev(`document.getElementById('appearance-pop').contains(document.getElementById('btn-wrap')) && document.getElementById('appearance-pop').contains(document.getElementById('btn-show-status'))`));
+  check('old separate caret/count toggles are gone', await ev(`document.getElementById('btn-show-caret') === null && document.getElementById('btn-show-count') === null`));
+  await ev(`document.getElementById('btn-appearance').click()`);
+  check('Word Wrap and Status Bar side by side, at the very bottom below line spacing', await ev(`(() => { const w = document.getElementById('btn-wrap').getBoundingClientRect(); const s = document.getElementById('btn-show-status').getBoundingClientRect(); const l = document.getElementById('line-down').getBoundingClientRect(); return w.right <= s.left + 1 && Math.abs(w.top - s.top) < 3 && w.top >= l.bottom - 1; })()`));
+  check('toggle labels are Word Wrap / Status Bar', (await ev(`document.getElementById('btn-wrap').textContent.trim()`)) === 'Word Wrap' && (await ev(`document.getElementById('btn-show-status').textContent.trim()`)) === 'Status Bar');
+  await ev(`document.getElementById('btn-wrap').click()`);
+  check('wrap off state', (await ev(`document.getElementById('editor').getAttribute('wrap')`)) === 'off');
+  check('Word Wrap button loses active state, label unchanged', await ev(`!document.getElementById('btn-wrap').classList.contains('active') && document.getElementById('btn-wrap').textContent.trim() === 'Word Wrap'`));
+  await ev(`document.getElementById('btn-wrap').click()`);
+  check('wrap back on', (await ev(`document.getElementById('editor').getAttribute('wrap')`)) === 'soft');
+  // Status Bar toggle off: whole bottom-bar status hides; on: returns with |
+  await ev(`document.getElementById('btn-show-status').click()`);
+  check('Status Bar off hides the bottom-bar status', await ev(`document.getElementById('doc-status').classList.contains('hidden')`));
+  check('showStatus=false persisted in appearance', (await ev(`JSON.parse(localStorage.getItem('cepnotes.appearance')||'{}').showStatus`)) === false);
+  await ev(`document.getElementById('btn-show-status').click()`);
+  check('showStatus=true persisted back', (await ev(`JSON.parse(localStorage.getItem('cepnotes.appearance')||'{}').showStatus`)) === true);
+  check('Status Bar on brings back Ln/Col | chars', await ev(`!document.getElementById('doc-status').classList.contains('hidden')`) && /Ln \d+, Col \d+ \| \d+ chars/.test(await ev(`document.getElementById('doc-status').textContent`)));
+  await ev(`document.dispatchEvent(new KeyboardEvent('keydown', {key:'Escape', bubbles:true, cancelable:true}))`);
+  check('Escape closes popover after toggles', await ev(`document.getElementById('appearance-pop').classList.contains('hidden')`));
+
+  // new untitled (via the start page now) -> save as modal (demo)
+  await ev(`document.getElementById('btn-close-doc').click()`);
+  await sleep(200);
+  await ev(`document.getElementById('btn-new-home').click()`);
+  await sleep(200);
+  check('untitled doc bar', (await ev(`document.getElementById('doc-title').textContent`)) === 'Untitled');
+  await ev(`(() => { const e = document.getElementById('editor'); e.value = 'hello\\nworld'; e.dispatchEvent(new Event('input', {bubbles:true})); })()`);
+  await ev(`document.getElementById('btn-save').click()`);
+  await sleep(200);
+  check('save-as modal opens for untitled', await ev(`!document.getElementById('modal-path').classList.contains('hidden')`));
+  const suggested = await ev(`document.getElementById('path-input').value`);
+  check('save-as suggests Untitled.txt in notes folder', /Untitled\.txt$/.test(suggested) && /CepNotes/.test(suggested), suggested);
+  await ev(`(() => { document.getElementById('path-input').value = 'C:\\\\Users\\\\Demo\\\\Documents\\\\CepNotes\\\\todo.txt'; })()`);
+  await ev(`document.getElementById('btn-path-apply').click()`);
+  await sleep(300);
+  check('saved as todo.txt', (await ev(`document.getElementById('doc-title').textContent`)) === 'todo.txt');
+  check('todo.txt in demo fs', await ev(`!!JSON.parse(localStorage.getItem('cepnotes.demoFiles')||'{}')['c:\\\\users\\\\demo\\\\documents\\\\cepnotes\\\\todo.txt']`));
+
+  // dirty close guard -> discard -> home
+  await ev(`(() => { const e = document.getElementById('editor'); e.value += '!'; e.dispatchEvent(new Event('input', {bubbles:true})); })()`);
+  await ev(`document.getElementById('btn-close-doc').click()`);
+  await sleep(200);
+  check('unsaved-changes confirm appears', await ev(`!document.getElementById('modal-confirm').classList.contains('hidden')`));
+  await shot('confirm-discard.png');
+  // Escape cancels the guard: editor stays open and dirty
+  await ev(`document.dispatchEvent(new KeyboardEvent('keydown', {key:'Escape', bubbles:true, cancelable:true}))`);
+  await sleep(150);
+  check('Escape cancels confirm, buffer untouched', await ev(`document.getElementById('modal-overlay').classList.contains('hidden') && document.getElementById('doc-title').textContent === 'todo.txt' && !document.getElementById('dirty-dot').classList.contains('hidden')`));
+  await ev(`document.getElementById('btn-close-doc').click()`);
+  await sleep(200);
+  check('confirm reappears on second close', await ev(`!document.getElementById('modal-confirm').classList.contains('hidden')`));
+  await ev(`document.getElementById('btn-confirm-discard').click()`);
+  await sleep(200);
+  check('discard returns home', await ev(`!document.getElementById('home').classList.contains('hidden')`));
+  const listNames = await ev(`Array.from(document.querySelectorAll('.file-row .row-title')).map(e => e.textContent).join(',')`);
+  check('todo.txt in recents right after pinned block', listNames.startsWith('shoot-notes.txt,todo.txt,'), listNames);
+
+  // invalid extension rejected
+  await ev(`(() => { const i = document.getElementById('address'); i.value = 'C:\\\\media\\\\movie.mp4'; })()`);
+  await ev(`document.getElementById('btn-go').click()`);
+  await sleep(200);
+  check('mp4 rejected with notice', /plain-text/.test(await ev(`document.getElementById('notice').textContent`)));
+  check('still on home after reject', await ev(`!document.getElementById('home').classList.contains('hidden')`));
+
+  // missing file notice
+  await ev(`(() => { const i = document.getElementById('address'); i.value = 'C:\\\\Users\\\\Demo\\\\Documents\\\\CepNotes\\\\missing.txt'; })()`);
+  await ev(`document.getElementById('btn-go').click()`);
+  await sleep(200);
+  check('missing file notice', /not found/i.test(await ev(`document.getElementById('notice').textContent`)));
+
+  // open by relative name (notes folder)
+  await ev(`(() => { const i = document.getElementById('address'); i.value = 'voiceover.srt'; })()`);
+  await ev(`document.getElementById('btn-go').click()`);
+  await sleep(300);
+  check('relative path opens from notes folder', (await ev(`document.getElementById('doc-title').textContent`)) === 'voiceover.srt');
+  check('srt icon/content ok', (await ev(`document.getElementById('editor').value`)).includes('00:00:01,000'));
+
+  // back home clean; a quoted path unwraps and opens
+  await ev(`document.getElementById('btn-close-doc').click()`);
+  await sleep(200);
+  await ev(`(() => { const i = document.getElementById('address'); i.value = '"C:\\\\Users\\\\Demo\\\\Documents\\\\CepNotes\\\\ideas.md"'; })()`);
+  await ev(`document.getElementById('btn-go').click()`);
+  await sleep(300);
+  check('quoted path opens', (await ev(`document.getElementById('doc-title').textContent`)) === 'ideas.md');
+  await ev(`document.getElementById('btn-close-doc').click()`);
+  await sleep(200);
+
+  // back home clean, pin toggle persists
+  await sleep(200);
+  await ev(`(() => { const rows = document.querySelectorAll('.file-row'); for (const r of rows) { if (r.querySelector('.row-title').textContent === 'voiceover.srt') r.querySelectorAll('.row-btn')[1].click(); } })()`);
+  await sleep(200);
+  const pinnedNames = await ev(`JSON.parse(localStorage.getItem('cepnotes.files')||'[]').filter(f=>f.pinned).map(f=>f.name).join(',')`);
+  check('pin persists in store', pinnedNames.includes('voiceover.srt') && pinnedNames.includes('shoot-notes.txt'), pinnedNames);
+  await shot('start-page-pinned.png');
+
+  // Tab inserts tab
+  await ev(`document.querySelectorAll('.file-row')[0].click()`);
+  await sleep(200);
+  await ev(`(() => { const e = document.getElementById('editor'); e.focus(); e.setSelectionRange(0,0); e.dispatchEvent(new KeyboardEvent('keydown', {key:'Tab', bubbles:true, cancelable:true})); })()`);
+  check('Tab inserted at caret', (await ev(`document.getElementById('editor').value`)).startsWith('\t'));
+
+  console.log(`\n${passed} passed, ${failed} failed`);
+} finally {
+  try { edge.kill(); } catch (e) {}
+  server.close();
+}
+process.exit(failed ? 1 : 0);
