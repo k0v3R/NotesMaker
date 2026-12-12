@@ -8,8 +8,9 @@
   so the whole UI can be exercised without Premiere. Appearance (theme,
   font, size, line spacing) and the recents/pins model mirror Docs Viewer.
   The panel makes no network requests of its own (the release popover's
-  links open in the default browser). JS baseline is Chromium 76 (CEP 10):
-  no optional chaining, no nullish coalescing.
+  links open in the default browser). Saves are atomic: bytes land in a
+  sibling temp file and are renamed over the target. JS baseline is
+  Chromium 74 (CEP 10): no optional chaining, no nullish coalescing.
 */
 (function () {
   'use strict';
@@ -24,7 +25,7 @@
 
   /* Footer tag button tooltip: keep in sync with the manifest bundle
      version — tests/static-checks.py enforces it. */
-  var CURRENT_VERSION = '0.2.6';
+  var CURRENT_VERSION = '0.2.7';
   var AUTHOR_URL = 'https://github.com/k0v3R';
   var RELEASES_URL = 'https://github.com/k0v3R/CepNotes/releases';
 
@@ -132,6 +133,9 @@
   var pendingAfterSave = null;   // action queued behind an untitled save
   var confirmState = null;       // callbacks of the open confirm modal
   var pathModalState = null;     // callbacks of the open path modal
+  var saving = false;            // a backend write for `current` is in flight
+  var openSeq = 0;               // bumped on every open/new/close; a read that
+                                 // reports after it moved is stale and dropped
 
   var appearance = normalizeAppearance(recall('appearance', null));
   var wrap = recall('wrap', true) !== false;
@@ -207,10 +211,12 @@
   function mapNodeError(err, path) {
     var code = err && err.code;
     if (code === 'ENOENT') { return fileError(code, 'File not found: ' + path); }
-    if (code === 'EISDIR' || code === 'EPERM') {
+    if (code === 'EISDIR') {
       return fileError(code, 'That path is a folder, not a file: ' + path);
     }
-    if (code === 'EACCES') { return fileError(code, 'Access denied: ' + path); }
+    if (code === 'EPERM' || code === 'EACCES' || code === 'EBUSY') {
+      return fileError(code, 'Access denied or the file is in use: ' + path);
+    }
     if (code === 'ENOSPC') { return fileError(code, 'Disk full — could not save: ' + path); }
     return fileError(code || 'IO', 'Could not access ' + path + (err && err.message ? ' (' + err.message + ')' : ''));
   }
@@ -291,6 +297,35 @@
   */
 
   var nodeDefaultDir = null;
+
+  /* Save is atomic where the runtime allows it: the bytes land in a
+     sibling temp file first and are then renamed over the target, so a
+     crash mid-write can never truncate the note (fs.writeFile opens the
+     target with truncation — a killed Premiere or a power cut between
+     truncate and write used to leave an empty or partial file). When the
+     target cannot be renamed over — Windows locks it (EPERM/EACCES/EBUSY)
+     or it sits on another device (EXDEV) — the pre-0.2.7 in-place write
+     runs instead. The temp file is removed on every failure path. */
+  function writeAtomic(path, buffer, effective, cb) {
+    var tmp = path + '.cepnotes-tmp';
+    nodeFs.writeFile(tmp, buffer, function (tmpErr) {
+      if (tmpErr) { cb(mapNodeError(tmpErr, path), null); return; }
+      nodeFs.rename(tmp, path, function (renameErr) {
+        if (!renameErr) { cb(null, effective); return; }
+        nodeFs.unlink(tmp, function () { /* best effort — nothing to report */ });
+        if (renameErr.code !== 'EPERM' && renameErr.code !== 'EACCES' &&
+            renameErr.code !== 'EBUSY' && renameErr.code !== 'EXDEV') {
+          cb(mapNodeError(renameErr, path), null);
+          return;
+        }
+        nodeFs.writeFile(path, buffer, function (writeErr) {
+          if (writeErr) { cb(mapNodeError(writeErr, path), null); return; }
+          cb(null, effective);
+        });
+      });
+    });
+  }
+
   var nodeBackend = {
     readText: function (path, cb) {
       nodeFs.stat(path, function (err, st) {
@@ -315,10 +350,7 @@
         var converted = (eol === '\r\n') ? lfText.replace(/\n/g, '\r\n') : lfText;
         var encoded = encodeText(converted, encodingKind, bom);
         if (!encoded.buffer) { cb(fileError('IO', 'Node Buffer is unavailable — cannot save.'), null); return; }
-        nodeFs.writeFile(path, encoded.buffer, function (writeErr) {
-          if (writeErr) { cb(mapNodeError(writeErr, path), null); return; }
-          cb(null, encoded.effective);
-        });
+        writeAtomic(path, encoded.buffer, encoded.effective, cb);
       });
     },
     exists: function (path, cb) {
@@ -588,7 +620,7 @@
     }
     list.push({ path: parsed.path, name: parsed.name, pinned: false, openedAt: now });
     persistFiles(list);
- 32  }
+  }
 
   function togglePin(path) {
     var key = pathKey(path);
@@ -613,8 +645,8 @@
   // -------------------------------------------------------------------- modes
 
   /* The bottom bar is always visible; its left/right clusters swap by
-     mode: start page shows New/Open, the editor shows save actions,
-     the status and Aa. The release button is always there. */
+     mode: start page shows New/Open and the release button, the editor
+     shows save actions, the status and Aa. */
   function setControlsMode(editorMode) {
     btnNew.classList.toggle('hidden', editorMode);
     btnOpen.classList.toggle('hidden', editorMode);
@@ -666,8 +698,8 @@
     var dirty = isDirty();
     dirtyDot.classList.toggle('hidden', !dirty);
     btnSave.classList.toggle('dirty', dirty);
-    btnSave.disabled = !current || (!dirty && !!current.path);
-    btnSaveAs.disabled = !current;
+    btnSave.disabled = !current || saving || (!dirty && !!current.path);
+    btnSaveAs.disabled = !current || saving;
     btnExternal.disabled = !current || !current.path;
   }
 
@@ -725,7 +757,9 @@
   function openFile(pathStr, focusEditor) {
     var parsed = parseTextPath(pathStr);
     if (!parsed.ok) { showNotice(parsed.error, true); return; }
+    var seq = ++openSeq;
     backend.readText(parsed.path, function (err, data) {
+      if (seq !== openSeq) { return; }   // superseded: a newer open/new/close won
       if (err) { showNotice(err.message, true); return; }
       var lfText = toLF(data.text);
       if (lfText.indexOf('\u0000') >= 0) {
@@ -762,6 +796,7 @@
   }
 
   function createUntitled() {
+    openSeq++;   // a still-running read of a previous open must not win
     current = {
       path: null,
       name: UNTITLED_NAME,
@@ -780,6 +815,7 @@
   }
 
   function goHomeState() {
+    openSeq++;   // a still-running read of a previous open must not win
     current = null;
     pendingAfterSave = null;
     editor.value = '';
@@ -817,23 +853,47 @@
 
   function saveCurrent(afterSave) {
     if (!current) { return; }
+    /* A write is already in flight for this document: queue the follow-up
+       action instead of racing it — the in-flight callback picks it up
+       (afterSave || pendingAfterSave) once the bytes have settled. */
+    if (saving) { pendingAfterSave = afterSave || pendingAfterSave; return; }
     if (!current.path) { startSaveAs(afterSave || null); return; }
     if (!isDirty()) { if (afterSave) { afterSave(); } return; }
     writeCurrentTo(current.path, afterSave || null);
   }
 
   function writeCurrentTo(path, afterSave) {
+    if (!current) { return; }
     var parsed = parseTextPath(path);
     if (!parsed.ok) { pendingAfterSave = null; showNotice(parsed.error, true); return; }
+    /* The write is bound to THIS document, but the user may close it or
+       switch files while the bytes are in flight — the callback below
+       must never adopt another file's identity, snapshot or queued
+       follow-up. */
+    var doc = current;
     var lfText = toLF(editor.value);
-    backend.writeText(parsed.path, lfText, current.encodingKind, current.bom, current.eol,
+    saving = true;
+    updateDirtyUi();
+    backend.writeText(parsed.path, lfText, doc.encodingKind, doc.bom, doc.eol,
       function (err, effective) {
+        saving = false;
+        if (current !== doc) {
+          pendingAfterSave = null;   // queued for a document that is gone
+          updateDirtyUi();
+          if (err) {
+            showNotice('Could not save “' + parsed.name + '”: ' + err.message, true);
+          } else {
+            upsertFile(parsed.path);   // the bytes landed; list the file
+          }
+          return;
+        }
         if (err) {
           pendingAfterSave = null;
+          updateDirtyUi();
           showNotice('Could not save “' + parsed.name + '”: ' + err.message, true);
           return;
         }
-        var wasEncoding = current.encodingKind;
+        var wasEncoding = doc.encodingKind;
         current.path = parsed.path;
         current.name = parsed.name;
         current.ext = parsed.ext;
@@ -860,7 +920,7 @@
   }
 
   function startSaveAs(afterSave) {
-    if (!current) { return; }
+    if (!current || saving) { return; }
     pendingAfterSave = afterSave || null;
     if (IS_NODE) {
       nativeSaveDialog(suggestedSaveName(), function (result) {
@@ -1022,9 +1082,14 @@
     modalPath.classList.add('hidden');
     confirmState = null;
     pathModalState = null;
+    document.body.classList.remove('modal-open');
   }
 
   function showConfirm(options) {
+    /* A sheet displacing another sheet counts as cancelling it: its
+       onCancel runs (clearing any queued save flow) before the new one
+       takes over. */
+    if (pathModalState && pathModalState.onCancel) { pathModalState.onCancel(); }
     confirmState = options;
     pathModalState = null;
     confirmText.textContent = options.text;
@@ -1033,6 +1098,7 @@
     modalPath.classList.add('hidden');
     modalConfirm.classList.remove('hidden');
     modalOverlay.classList.remove('hidden');
+    document.body.classList.add('modal-open');
     toggleAppearancePop(false);
     btnConfirmPrimary.focus();
   }
@@ -1047,6 +1113,8 @@
   }
 
   function showPathModal(options) {
+    /* Displaced confirm sheet: a sheet replacing another sheet cancels it. */
+    if (confirmState && confirmState.onCancel) { confirmState.onCancel(); }
     pathModalState = options;
     confirmState = null;
     pathModalTitle.textContent = options.title || 'Open a text file';
@@ -1058,6 +1126,7 @@
     modalConfirm.classList.add('hidden');
     modalPath.classList.remove('hidden');
     modalOverlay.classList.remove('hidden');
+    document.body.classList.add('modal-open');
     toggleAppearancePop(false);
     pathInput.focus();
     try { pathInput.select(); } catch (e) { /* noop */ }
@@ -1126,9 +1195,10 @@
       path.textContent = file.path;
       row.appendChild(path);
 
-      // Row actions (Feather icons) — shown on row hover only; the width is
-      // always reserved so the name does not shift. × (left) removes the
-      // entry from recents (the file itself is untouched), ★ toggles the pin.
+      // Row actions (Feather icons) — OVERLAY the row's right edge on
+      // hover/focus and reserve no layout space (see .row-actions in the
+      // CSS). × (left) removes the entry from recents (the file itself
+      // is untouched), ★ toggles the pin.
       var actions = document.createElement('span');
       actions.className = 'row-actions';
 
@@ -1314,7 +1384,7 @@
     applyWrap();
   }
 
-  // ------------------------------------------------------------ release check
+  // ------------------------------------------------- release popover & links
 
   /* The footer's tag button (start page only) shows the running version
      on hover and opens the release popover on click: two plain links —
@@ -1411,9 +1481,16 @@
     var start = 0;
     var end = 0;
     try { start = editor.selectionStart || 0; end = editor.selectionEnd || 0; } catch (e) { /* noop */ }
-    var value = editor.value;
-    editor.value = value.slice(0, start) + text + value.slice(end);
-    try { editor.setSelectionRange(start + text.length, start + text.length); } catch (e) { /* noop */ }
+    /* insertText goes through the textarea's native editing command, so
+       Ctrl+Z keeps undoing across the insertion; assigning editor.value
+       would reset the undo stack and wipe the history before the Tab. */
+    var inserted = false;
+    try { inserted = document.execCommand('insertText', false, text); } catch (e) { inserted = false; }
+    if (!inserted) {
+      var value = editor.value;
+      editor.value = value.slice(0, start) + text + value.slice(end);
+      try { editor.setSelectionRange(start + text.length, start + text.length); } catch (e2) { /* noop */ }
+    }
     updateDirtyUi();
     updateStatus();
   }
@@ -1449,7 +1526,11 @@
 
     btnRelease.title = 'Cep Notes v' + CURRENT_VERSION;
 
-    btnNew.addEventListener('click', function () { requestNew(); });
+    /* Toolbar buttons are inert while a modal sheet is open: the CSS
+       pointer-events rule blocks real clicks, these guards also block
+       programmatic .click() and keyboard activation. (browseOpen guards
+       itself; the popover toggles guard their opening.) */
+    btnNew.addEventListener('click', function () { if (anyModalOpen()) { return; } requestNew(); });
     btnOpen.addEventListener('click', browseOpen);
     btnRelease.addEventListener('click', function (event) {
       event.stopPropagation();
@@ -1457,11 +1538,11 @@
     });
     btnAuthor.addEventListener('click', openAuthor);
     btnReleases.addEventListener('click', openReleases);
-    btnCloseDoc.addEventListener('click', requestClose);
+    btnCloseDoc.addEventListener('click', function () { if (anyModalOpen()) { return; } requestClose(); });
 
-    btnSave.addEventListener('click', function () { saveCurrent(null); });
-    btnSaveAs.addEventListener('click', function () { startSaveAs(null); });
-    btnExternal.addEventListener('click', openInDefaultEditor);
+    btnSave.addEventListener('click', function () { if (anyModalOpen()) { return; } saveCurrent(null); });
+    btnSaveAs.addEventListener('click', function () { if (anyModalOpen()) { return; } startSaveAs(null); });
+    btnExternal.addEventListener('click', function () { if (anyModalOpen()) { return; } openInDefaultEditor(); });
 
     btnFontIn.addEventListener('click', function () { setFontSize(appearance.fontSize + 1); });
     btnFontOut.addEventListener('click', function () { setFontSize(appearance.fontSize - 1); });
@@ -1527,12 +1608,17 @@
     document.addEventListener('keydown', onKeyDown);
 
     // Drag-and-drop a file onto the panel: CEF may expose file.path; when it
-    // does not, tell the user to use Open (its path sheet accepts a typed path).
-    document.addEventListener('dragover', function (event) { event.preventDefault(); });
+    // does not, tell the user to use Open (its path sheet accepts a typed
+    // path). Only FILE drags are intercepted — text drags (e.g. moving a
+    // selection inside the editor) keep the browser's default behavior.
+    document.addEventListener('dragover', function (event) {
+      var types = event.dataTransfer && event.dataTransfer.types;
+      if (types && types.indexOf && types.indexOf('Files') !== -1) { event.preventDefault(); }
+    });
     document.addEventListener('drop', function (event) {
-      event.preventDefault();
       var files = event.dataTransfer && event.dataTransfer.files;
-      if (!files || !files.length) { return; }
+      if (!files || !files.length) { return; }   // not a file drag: default behavior
+      event.preventDefault();
       var dropped = files[0];
       var droppedPath = dropped && (dropped.path || '');
       if (droppedPath) {

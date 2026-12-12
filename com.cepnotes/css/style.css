@@ -233,7 +233,8 @@ button:disabled:hover { background: transparent; }
 
 #doc-title {
   /* Sizes to the name (ellipsis when too long) so the dirty dot sits
-     immediately right of the file name; a spacer pushes the status right. */
+     immediately right of the file name. The Ln/Col | chars status lives
+     in the bottom bar (#doc-status), not in this bar. */
   flex: 0 1 auto;
   min-width: 0;
   overflow: hidden;
@@ -465,6 +466,12 @@ button:disabled:hover { background: transparent; }
 #editor::placeholder { color: var(--fg-dim); }
 
 /* ------------------------------------------------------------------- modal */
+
+/* While a modal sheet is open the toolbars are inert: the overlay covers
+   the viewport only, so without this a click on the doc bar / bottom bar
+   could start an action behind the sheet's back (js/main.js toggles the
+   class in showConfirm/showPathModal/hideModals). */
+body.modal-open .toolbar { pointer-events: none; }
 
 /* Covers the viewport only (toolbars stay visible); the card is centered. */
 #modal-overlay {

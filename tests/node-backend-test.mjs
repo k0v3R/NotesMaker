@@ -4,7 +4,8 @@
   the panel loads, so the real Node backend branch runs end-to-end in a
   dev browser: encodings (UTF-8 BOM, Windows-1251, UTF-16LE), EOL
   round-trips, size/binary/folder rejections, save-as fallbacks and the
-  overwrite confirmation. Needs Node >= 18 and Edge or Chrome installed
+  overwrite confirmation. Needs Node >= 22 (global WebSocket) and Edge or
+  Chrome installed
   (override with CEPNOTES_BROWSER=/path/to/browser). Run:
     node tests\node-backend-test.mjs
 */
@@ -71,6 +72,10 @@ const SHIM = `
   var store = new Map();   // lower path -> Uint8Array
   var dirs = new Set();
   window.__fs = store; window.__dirs = dirs; window.__execCmd = '';
+  window.__failStat = null;    // error code to fail fs.stat with
+  window.__failRename = null;  // error code to fail fs.rename with
+  window.__delayRead = 0;      // ms to delay fs.readFile
+  window.__delayRename = 0;    // ms to delay fs.rename
   function key(p) { return String(p).toLowerCase(); }
   function enoent() { var e = new Error('ENOENT'); e.code = 'ENOENT'; return e; }
   function enc16(s) { var b = new Uint8Array(s.length * 2); for (var i = 0; i < s.length; i++) { var c = s.charCodeAt(i); b[i*2] = c & 255; b[i*2+1] = c >> 8; } return b; }
@@ -93,6 +98,7 @@ const SHIM = `
   // Buffer.from(...).toString(enc) is used through these helpers:
   var fsMod = {
     stat: function (p, cb) {
+      if (window.__failStat) { var fe = new Error(window.__failStat); fe.code = window.__failStat; cb(fe); return; }
       var k = key(p);
       if (dirs.has(k)) { cb(null, { isFile: function () { return false; }, isDirectory: function () { return true; }, size: 0 }); return; }
       if (store.has(k)) { var size = store.get(k).length; cb(null, { isFile: function () { return true; }, size: size }); return; }
@@ -100,10 +106,26 @@ const SHIM = `
     },
     readFile: function (p, cb) {
       var k = key(p);
-      if (store.has(k)) { cb(null, Uint8Array.from(store.get(k))); return; }
-      cb(enoent());
+      function run() {
+        if (store.has(k)) { cb(null, Uint8Array.from(store.get(k))); return; }
+        cb(enoent());
+      }
+      if (window.__delayRead) { setTimeout(run, window.__delayRead); return; }
+      run();
     },
     writeFile: function (p, buf, cb) { store.set(key(p), Uint8Array.from(buf)); cb(null); },
+    rename: function (from, to, cb) {
+      function run() {
+        if (window.__failRename) { var fe = new Error(window.__failRename); fe.code = window.__failRename; cb(fe); return; }
+        if (!store.has(key(from))) { cb(enoent()); return; }
+        store.set(key(to), store.get(key(from)));
+        store.delete(key(from));
+        cb(null);
+      }
+      if (window.__delayRename) { setTimeout(run, window.__delayRename); return; }
+      run();
+    },
+    unlink: function (p, cb) { store.delete(key(p)); cb(null); },
     mkdir: function (p, opts, cb) {
       var parts = String(p).split('\\\\'); var cur = '';
       parts.forEach(function (part, i) { cur = i === 0 ? part : cur + '\\\\' + part; if (i > 0) dirs.add(key(cur)); });
@@ -135,6 +157,7 @@ const SHIM = `
     out[0] = 0xFF; out[1] = 0xFE; out.set(body, 2); store.set(key(p), out);
   };
   window.__getBytes = function (p) { var b = store.get(key(p)); return b ? Array.from(b) : null; };
+  window.__hasKey = function (p) { return store.has(key(p)); };
 })();
 `;
 
@@ -244,6 +267,76 @@ try {
   await ev(`document.getElementById('btn-confirm-cancel').click()`);
   await sleep(200);
   check('overwrite cancelled keeps editor', (await ev(`document.getElementById('doc-title').textContent`)) === 'note.txt');
+
+  // discard the dirty leftover from the overwrite-cancel block
+  await ev(`document.getElementById('btn-close-doc').click()`);
+  await sleep(150);
+  await ev(`document.getElementById('btn-confirm-discard').click()`);
+  await sleep(150);
+
+  // ---- atomic save: temp file + rename, nothing left behind
+  await ev(`__seedText('C:\\\\Users\\\\Test\\\\atomic.txt', 'before\\r\\n', false)`);
+  await openViaPathModal('C:\\Users\\Test\\atomic.txt');
+  await ev(`(() => { const e = document.getElementById('editor'); e.value = 'after'; e.dispatchEvent(new Event('input', {bubbles:true})); })()`);
+  await ev(`document.getElementById('btn-save').click()`);
+  await sleep(300);
+  check('atomic save: saved notice', /Saved atomic.txt/.test(await ev(`document.getElementById('notice').textContent`)), await ev(`document.getElementById('notice').textContent`));
+  check('atomic save: no temp file left behind', (await ev(`__hasKey('C:\\\\Users\\\\Test\\\\atomic.txt.cepnotes-tmp')`)) === false);
+  const atomicBytes = await ev(`__getBytes('C:\\\\Users\\\\Test\\\\atomic.txt')`);
+  check('atomic save: target bytes correct (CRLF restored)', Buffer.from(atomicBytes).toString('utf8') === 'after', Buffer.from(atomicBytes).toString('utf8'));
+  await ev(`document.getElementById('btn-close-doc').click()`);
+  await sleep(150);
+
+  // ---- rename failure (locked target) falls back to an in-place write
+  await ev(`window.__failRename = 'EPERM'`);
+  await ev(`__seedText('C:\\\\Users\\\\Test\\\\locked.txt', 'v1\\n', false)`);
+  await openViaPathModal('C:\\Users\\Test\\locked.txt');
+  await ev(`(() => { const e = document.getElementById('editor'); e.value = 'v2'; e.dispatchEvent(new Event('input', {bubbles:true})); })()`);
+  await ev(`document.getElementById('btn-save').click()`);
+  await sleep(300);
+  check('rename refused: save still succeeds via in-place fallback', /Saved locked.txt/.test(await ev(`document.getElementById('notice').textContent`)), await ev(`document.getElementById('notice').textContent`));
+  check('rename refused: temp file cleaned up', (await ev(`__hasKey('C:\\\\Users\\\\Test\\\\locked.txt.cepnotes-tmp')`)) === false);
+  const lockBytes = await ev(`__getBytes('C:\\\\Users\\\\Test\\\\locked.txt')`);
+  check('rename refused: bytes written in place', Buffer.from(lockBytes).toString('utf8') === 'v2', Buffer.from(lockBytes).toString('utf8'));
+  await ev(`window.__failRename = null`);
+  await ev(`document.getElementById('btn-close-doc').click()`);
+  await sleep(150);
+
+  // ---- EPERM on open reports access denied, not "folder"
+  await ev(`window.__failStat = 'EPERM'`);
+  await openViaPathModal('C:\\Users\\Test\\secured.txt');
+  check('EPERM reported as access denied / in use', /denied|in use/i.test(await ev(`document.getElementById('notice').textContent`)), await ev(`document.getElementById('notice').textContent`));
+  await ev(`window.__failStat = null`);
+
+  // ---- a second Save during an in-flight write is deferred, then runs
+  await ev(`__seedText('C:\\\\Users\\\\Test\\\\slow-save.txt', 'x\\n', false)`);
+  await openViaPathModal('C:\\Users\\Test\\slow-save.txt');
+  await ev(`(() => { const e = document.getElementById('editor'); e.value = 'x2'; e.dispatchEvent(new Event('input', {bubbles:true})); })()`);
+  await ev(`window.__delayRename = 500`);
+  await ev(`document.getElementById('btn-save').click()`);
+  await sleep(80);
+  await ev(`document.getElementById('btn-close-doc').click()`);
+  await sleep(150);
+  check('guard sheet appears while the write is in flight', await ev(`!document.getElementById('modal-confirm').classList.contains('hidden')`));
+  await ev(`document.getElementById('btn-confirm-primary').click()`);
+  await sleep(900);
+  check('deferred proceed ran once the write settled (back home)', await ev(`!document.getElementById('home').classList.contains('hidden')`));
+  const slowBytes = await ev(`__getBytes('C:\\\\Users\\\\Test\\\\slow-save.txt')`);
+  check('deferred flow wrote the file exactly once, no temp left', Buffer.from(slowBytes).toString('utf8') === 'x2' && (await ev(`__hasKey('C:\\\\Users\\\\Test\\\\slow-save.txt.cepnotes-tmp')`)) === false, Buffer.from(slowBytes).toString('utf8'));
+  await ev(`window.__delayRename = 0`);
+
+  // ---- a slow read cannot clobber a newer document
+  await ev(`__seedText('C:\\\\Users\\\\Test\\\\slow-open.txt', 'slow content', false)`);
+  await ev(`window.__delayRead = 600`);
+  await openViaPathModal('C:\\Users\\Test\\slow-open.txt');
+  await ev(`document.getElementById('btn-new').click()`);
+  await sleep(200);
+  check('untitled created while the open is still in flight', (await ev(`document.getElementById('doc-title').textContent`)) === 'Untitled');
+  await sleep(800);
+  check('stale read discarded: untitled buffer untouched', (await ev(`document.getElementById('doc-title').textContent`)) === 'Untitled' && (await ev(`document.getElementById('editor').value`)) === '');
+  await ev(`window.__delayRead = 0`);
+  await ev(`document.getElementById('btn-close-doc').click()`);
+  await sleep(150);
 
   console.log(`\n${passed} passed, ${failed} failed`);
 } finally {

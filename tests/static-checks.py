@@ -3,15 +3,18 @@
 Static checks for the Cep Notes repository (no host needed):
 
 - CSXS manifest / .debug are well-formed XML
-- version consistency: manifest (bundle + extension) == build-zxp.ps1
-  == CHANGELOG == index.html cache-buster == README badge == SPEC header
+- version consistency: the expected version comes from the top released
+  CHANGELOG entry; manifest (bundle + extension) == build-zxp.ps1 ==
+  index.html cache-buster == README badge == SPEC header == main.js
+  CURRENT_VERSION
 - README images (markdown + <img>) exist and are non-trivial
 - Adobe CSInterface.js header intact
 - ES2017 baseline: no optional chaining (?.), no nullish coalescing (??)
 - index.html <-> main.js wiring: no duplicate ids; every
   getElementById('...') target exists in the HTML
 - local resources referenced from index.html / the manifest exist
-- every relative markdown link in the docs resolves to a real file
+- every relative markdown link in the docs resolves to a real file,
+  and `#anchor` targets in local .md files match a real heading
 
 Usage:  python3 tests/static-checks.py
 Exit code 0 = all checks passed.
@@ -22,7 +25,6 @@ import sys
 import xml.etree.ElementTree as ET
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
-EXPECTED_VERSION = "0.2.6"
 ok = True
 
 
@@ -55,6 +57,12 @@ spec = (ROOT / "docs" / "SPEC.md").read_text(encoding="utf-8")
 index_html = index_path.read_text(encoding="utf-8")
 main_js = main_js_path.read_text(encoding="utf-8")
 
+# --- Version source of truth: the top released CHANGELOG entry ---------------
+ver_m = re.search(r"^## \[(\d+\.\d+\.\d+)\]", changelog, re.M)
+EXPECTED_VERSION = ver_m.group(1) if ver_m else None
+check("CHANGELOG has a released `## [X.Y.Z]` entry", EXPECTED_VERSION is not None,
+      "(none found)")
+
 # --- Version consistency ---------------------------------------------------
 m = re.search(r'ExtensionBundleVersion="([^"]+)"', manifest)
 v = m.group(1) if m else None
@@ -62,7 +70,6 @@ check(f"bundle version == {EXPECTED_VERSION}", v == EXPECTED_VERSION, v)
 check("extension version matches bundle",
       f'Extension Id="com.cepnotes.panel" Version="{v}"' in manifest)
 check("build-zxp.ps1 version matches", f"$Version = '{v}'" in build)
-check("CHANGELOG has entry", f"## [{v}]" in changelog)
 check("index.html cache-buster current",
       f"?v={v.replace('.', '')}" in index_html if v else False)
 check("README badge current", f"version-{v}-" in readme)
@@ -136,23 +143,52 @@ if mm:
     rel = mm.group(1).replace("./", "")
     check(f"manifest MainPath exists: {rel}", (ext / rel).is_file())
 
-# --- Relative markdown links resolve -----------------------------------------
+# --- Relative markdown links resolve, anchors match real headings ------------
+def github_slug(text):
+    """GitHub-style anchor slug for a markdown heading."""
+    s = text.strip().lower()
+    s = re.sub(r"[^\w\- ]+", "", s)
+    return s.replace(" ", "-")
+
+def heading_slugs(md_path):
+    slugs = set()
+    in_fence = False
+    for line in md_path.read_text(encoding="utf-8").splitlines():
+        if line.lstrip().startswith("```"):
+            in_fence = not in_fence
+            continue
+        if in_fence:
+            continue
+        m = re.match(r"\s*#{1,6}\s+(.*?)\s*#*\s*$", line)
+        if m:
+            slugs.add(github_slug(m.group(1)))
+    return slugs
+
 md_files = [ROOT / "README.md", ROOT / "CHANGELOG.md",
             ROOT / "CONTRIBUTING.md", ROOT / "SECURITY.md"]
+if (ROOT / "CODE_OF_CONDUCT.md").is_file():
+    md_files.append(ROOT / "CODE_OF_CONDUCT.md")
 md_files += sorted((ROOT / "docs").rglob("*.md"))
 broken = []
+slug_cache = {}
 for md in md_files:
     text = md.read_text(encoding="utf-8")
     for target in re.findall(r"\]\(([^)]+)\)", text):
         target = target.strip()
-        if not target or target.startswith(("http://", "https://", "mailto:", "#")):
+        if not target or target.startswith(("http://", "https://", "mailto:")):
             continue
-        rel = target.split("#")[0].split("?")[0]
-        if not rel:
-            continue
-        if not (md.parent / rel).exists():
+        file_part, _, frag = target.partition("#")
+        rel = file_part.split("?")[0]
+        dest = md if not rel else md.parent / rel
+        if not dest.exists():
             broken.append(f"{md.relative_to(ROOT)} -> {target}")
-check(f"relative links resolve in {len(md_files)} markdown files",
+            continue
+        if frag and dest.suffix == ".md":
+            if dest not in slug_cache:
+                slug_cache[dest] = heading_slugs(dest)
+            if frag not in slug_cache[dest]:
+                broken.append(f"{md.relative_to(ROOT)} -> {target} (missing anchor)")
+check(f"relative links + anchors resolve in {len(md_files)} markdown files",
       not broken, broken[:6])
 
 print()

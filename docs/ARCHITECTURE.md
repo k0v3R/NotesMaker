@@ -10,9 +10,12 @@ browser, the **Chromium Embedded Framework (CEF)**. Premiere Pro ships:
 
 | PPRO | CEP | Chromium | Node.js |
 |---|---|---|---|
-| 14.4 (2020) | 10 | 76 | 12 |
-| 15.4 (2021) | 11 / 11.1 | 88 | 14 |
-| 22–26 | 12 | 99 | 17 |
+| 14.4 (2020) | 10 | 74 | 12.3 |
+| 15.4 (2021) | 11 / 11.1 | 88 | 15.9 |
+| 25 (2024+) | 12 | 99 | 17.7 |
+
+(Values from Adobe's CEP 12 HTML Extension Cookbook; Premiere versions
+between 15.4 and 25.0 are not listed there and ship a mix of CEP 11/12.)
 
 The extension is plain HTML/CSS/JS loaded from disk — no bundler, no npm, no
 third-party binaries. The panel **uses Premiere's embedded Node runtime**
@@ -45,7 +48,7 @@ covers all target hosts). The only CEF flag is `--enable-nodejs`.
 Maps the extension to a Chrome DevTools remote-debugging port
 (`PPRO → 8099`, chosen to sit next to Docs Viewer's 8098). Remote debugging
 takes effect when the host runs with debug mode enabled
-(`PlayerDebugMode`, see [INSTALL.md](INSTALL.md#debug-mode)); opening
+(`PlayerDebugMode`, see [INSTALL.md](INSTALL.md#6-debug-mode)); opening
 `http://localhost:8099` in Chrome inspects the live panel.
 
 ### 2.3 `index.html` + `css/style.css`
@@ -57,8 +60,8 @@ visible and swaps its clusters by mode (`setControlsMode`):
 #app (column flex)
 ├── #doc-bar     (row 1, editor)      icon · name · dirty dot · spacer · ×
 ├── #viewport (position:relative)
-│   ├── #home    (start page)         #file-list rows (icon · name · path · pin);
-│   │                                 empty list → centered "No files yet."
+│   ├── #home    (start page)         #file-list rows (icon · name · path ·
+│   │                                 hover ×/★); empty list → centered "No files yet."
 │   ├── #editor-wrap > textarea       the editing surface (appearance-themed)
 │   ├── #notice                       overlay strip pinned to the viewport bottom
 │   │                                 (above the bottom bar; never reflows layout)
@@ -113,8 +116,13 @@ defaultDir()                                notes folder for relative paths
 ```
 
 - **Node backend** (inside Premiere): `fs.stat` guards (is-file, ≤ 4 MB)
-  before `fs.readFile`; writes go through `fs.mkdir(dir, {recursive:true})`
-  + `fs.writeFile` with a Node `Buffer` encoded per the source file.
+  before `fs.readFile`; writes are **atomic** — `fs.mkdir(dir, {recursive:true})`,
+  then a sibling temp file + `fs.rename` over the target (a locked target
+  falls back to an in-place write; the temp file never survives a
+  failure), with a Node `Buffer` encoded per the source file. A save is
+  bound to the document that started it: closing or switching the file
+  mid-write never adopts another file's identity, and a slow open cannot
+  clobber a newer document.
   `reveal` runs `cmd /c start "" "<path>"` — safe because the path
   validator rejects embedded quotes, so the path is exactly one argument.
 - **Demo backend** (dev browser only): the same interface over a
@@ -185,14 +193,14 @@ Two paths (following the Docs Viewer layout), both from the same source:
 
 ## 7. Compatibility notes
 
-- JS is written for **Chromium 76** (CEP 10, the oldest supported host):
+- JS is written for **Chromium 74** (CEP 10, the oldest supported host):
   ES2017 syntax, no optional chaining (`?.`), no nullish coalescing (`??`).
   `TextDecoder` (UTF-8 strict, UTF-16LE, Windows-1251) is available in
   every targeted Chromium; Node's `Buffer` is the encoding fallback.
 - The manifest is deliberately conservative (version 5.0 / runtime 6.0) so
   the same build loads across PPRO 14.4 → current releases.
-- `fs.mkdir(..., {recursive:true})` is supported by the embedded Node
-  versions (12/14/17) this panel targets.
+- `fs.mkdir(..., {recursive:true})` and `fs.rename` are supported by the
+  embedded Node versions (12/15/17) this panel targets.
 - Windows-shaped assumptions are explicit: backslash paths, drive letters,
   `Documents\CepNotes` default folder, `cmd /c start` for the default
   editor. The panel code would run on macOS only after path/command

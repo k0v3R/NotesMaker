@@ -2,8 +2,8 @@
   Browser UI test (dev-browser demo mode): serves com.cepnotes/ over local
   HTTP, drives headless Edge/Chrome via CDP, exercises the whole panel
   against the localStorage demo filesystem, and refreshes
-  docs/screenshots/. Needs Node >= 18 and Edge or Chrome installed
-  (override with CEPNOTES_BROWSER=/path/to/browser). Run:
+  docs/screenshots/. Needs Node >= 22 (global WebSocket) and Edge or Chrome
+  installed (override with CEPNOTES_BROWSER=/path/to/browser). Run:
     node tests\browser-test.mjs
 */
 import http from 'node:http';
@@ -59,6 +59,7 @@ function check(name, cond, extra) {
 }
 
 let ws, seq = 0;
+const pageErrors = [];   // uncaught page exceptions reported via CDP
 const pending = new Map();
 function send(method, params = {}) {
   return new Promise((resolve, reject) => {
@@ -103,6 +104,11 @@ try {
   await new Promise((res, rej) => { ws.onopen = res; ws.onerror = rej; });
   ws.onmessage = (m) => {
     const msg = JSON.parse(m.data);
+    if (msg.method === 'Runtime.exceptionThrown') {
+      const d = msg.params && msg.params.exceptionDetails;
+      pageErrors.push(String((d && d.exception && d.exception.description) || (d && d.text) || 'unknown').slice(0, 300));
+      return;
+    }
     if (msg.id && pending.has(msg.id)) {
       const p = pending.get(msg.id); pending.delete(msg.id);
       if (msg.error) p.reject(new Error(JSON.stringify(msg.error))); else p.resolve(msg.result);
@@ -117,7 +123,6 @@ try {
   }
   await sleep(600);
 
-  const consoleErrors = await ev(`(window.__errs||[]).join(' ')`);
   check('page loaded, start page visible', await ev(`!document.getElementById('home').classList.contains('hidden')`));
   check('no address row / path input / hint on start page', await ev(`document.getElementById('address') === null && document.getElementById('btn-go') === null && document.getElementById('address-row') === null && !document.querySelector('.home-hint')`));
   check('bottom bar on start page: New/Open left, release right, editor buttons hidden', await ev(`(() => { const cr = document.getElementById('controls-row'); const nw = document.getElementById('btn-new').getBoundingClientRect(); const op = document.getElementById('btn-open').getBoundingClientRect(); const rel = document.getElementById('btn-release').getBoundingClientRect(); return !cr.classList.contains('hidden') && nw.right <= op.left + 1 && document.getElementById('btn-save').classList.contains('hidden') && document.getElementById('btn-appearance').classList.contains('hidden') && rel.right > window.innerWidth - 40; })()`));
@@ -230,6 +235,7 @@ try {
   await ev(`document.getElementById('btn-save').click()`);
   await sleep(200);
   check('save-as modal opens for untitled', await ev(`!document.getElementById('modal-path').classList.contains('hidden')`));
+  check('toolbar inert while the path sheet is open (New cannot steal the flow)', await ev(`(() => { document.getElementById('btn-new').click(); return !document.getElementById('modal-path').classList.contains('hidden') && document.getElementById('modal-confirm').classList.contains('hidden'); })()`));
   const suggested = await ev(`document.getElementById('path-input').value`);
   check('save-as suggests Untitled.txt in notes folder', /Untitled\.txt$/.test(suggested) && /CepNotes/.test(suggested), suggested);
   await ev(`(() => { document.getElementById('path-input').value = 'C:\\\\Users\\\\Demo\\\\Documents\\\\CepNotes\\\\todo.txt'; })()`);
@@ -256,6 +262,27 @@ try {
   check('discard returns home', await ev(`!document.getElementById('home').classList.contains('hidden')`));
   const listNames = await ev(`Array.from(document.querySelectorAll('.file-row .row-title')).map(e => e.textContent).join(',')`);
   check('todo.txt in recents right after pinned block', listNames.startsWith('shoot-notes.txt,todo.txt,'), listNames);
+
+  // a cancelled save-as must not leave a queued action behind
+  await ev(`document.getElementById('btn-new').click()`);
+  await sleep(200);
+  await ev(`(() => { const e = document.getElementById('editor'); e.value = 'q'; e.dispatchEvent(new Event('input', {bubbles:true})); })()`);
+  await ev(`document.getElementById('btn-save').click()`);
+  await sleep(200);
+  await ev(`document.getElementById('btn-path-cancel').click()`);
+  await sleep(150);
+  check('cancelled save-as keeps the dirty untitled buffer', await ev(`document.getElementById('doc-title').textContent === 'Untitled' && !document.getElementById('dirty-dot').classList.contains('hidden')`));
+  await ev(`document.getElementById('btn-close-doc').click()`);
+  await sleep(150);
+  await ev(`document.getElementById('btn-confirm-discard').click()`);
+  await sleep(150);
+  await openViaPathModal('C:\\Users\\Demo\\Documents\\CepNotes\\todo.txt');
+  await ev(`(() => { const e = document.getElementById('editor'); e.value += '!'; e.dispatchEvent(new Event('input', {bubbles:true})); })()`);
+  await ev(`document.getElementById('btn-save').click()`);
+  await sleep(300);
+  check('plain Save after a cancelled save-as stays on the file', (await ev(`document.getElementById('doc-title').textContent`)) === 'todo.txt');
+  await ev(`document.getElementById('btn-close-doc').click()`);
+  await sleep(150);
 
   // invalid extension rejected inside the path-entry sheet (modal stays open)
   await openViaPathModal('C:\\media\\movie.mp4');
@@ -296,7 +323,6 @@ try {
   await sleep(200);
   const pinnedNames = await ev(`JSON.parse(localStorage.getItem('cepnotes.files')||'[]').filter(f=>f.pinned).map(f=>f.name).join(',')`);
   check('pin persists in store', pinnedNames.includes('voiceover.srt') && pinnedNames.includes('shoot-notes.txt'), pinnedNames);
-  await shot('start-page-pinned.png');
 
   // Narrow panel: the file NAME keeps priority, the path yields/hides first
   await ev(`document.getElementById('app').style.width = '240px';`);
@@ -332,6 +358,8 @@ try {
   await ev(`(() => { const e = document.getElementById('editor'); e.value = 'x'; })()`);
   await ev(`(() => { const e = document.getElementById('editor'); e.focus(); e.setSelectionRange(0,0); e.dispatchEvent(new KeyboardEvent('keydown', {key:'Tab', bubbles:true, cancelable:true})); })()`);
   check('Tab inserted at caret', (await ev(`document.getElementById('editor').value`)).startsWith('\t'));
+  await ev(`document.execCommand('undo')`);
+  check('Tab insertion is undoable (native undo stack kept)', (await ev(`document.getElementById('editor').value`)) === 'x');
 
   // Empty start page: "No files yet." centered; gone when files exist (checked above)
   await ev(`localStorage.removeItem('cepnotes.files'); localStorage.removeItem('cepnotes.lastFile');`);
@@ -353,6 +381,8 @@ try {
   check('Releases button opens the releases page', String(await ev(`window.__opened`)) === 'https://github.com/k0v3R/CepNotes/releases');
   await ev(`document.dispatchEvent(new KeyboardEvent('keydown', {key:'Escape', bubbles:true, cancelable:true}))`);
   check('Escape closes release popover', await ev(`document.getElementById('release-pop').classList.contains('hidden')`));
+
+  check('no uncaught page exceptions during the run', pageErrors.length === 0, pageErrors.slice(0, 3));
 
   console.log(`\n${passed} passed, ${failed} failed`);
 } finally {

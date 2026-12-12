@@ -24,8 +24,8 @@ To re-install after changes, run the install script again (it overwrites).
 
 ## Conventions
 
-- **ES2017 baseline (Chromium 76):** no optional chaining (`?.`), no
-  nullish coalescing (`??`), no dependency on newer APIs without a
+- **ES2017 baseline (Chromium 74, CEP 10):** no optional chaining (`?.`),
+  no nullish coalescing (`??`), no dependency on newer APIs without a
   fallback. CI enforces the syntax part.
 - **No bundler, no dependencies.** If it needs a build step, it does not
   belong in this panel.
@@ -38,12 +38,14 @@ To re-install after changes, run the install script again (it overwrites).
   `ADR-NNNN-short-title.md`, following the existing format) and a mention
   in the same PR. Behavior changes belong in `docs/SPEC.md`; user-visible
   changes in `CHANGELOG.md` under `[Unreleased]`.
-- Keep versions in sync when bumping: `com.cepnotes/CSXS/manifest.xml`
-  (bundle + extension), `scripts/build-zxp.ps1` (`$Version`),
-  `com.cepnotes/js/main.js` (`CURRENT_VERSION`, used by the release
-  check), `com.cepnotes/index.html` cache-busters (`?v=XYZ`), the README
-  version badge, `docs/SPEC.md`, and `CHANGELOG.md`. CI checks all of
-  these (`tests/static-checks.py`).
+- Keep versions in sync when bumping: the top released `## [X.Y.Z]`
+  heading in `CHANGELOG.md` is the source of truth;
+  `tests/static-checks.py` derives the expected version from it and
+  enforces the rest — `com.cepnotes/CSXS/manifest.xml` (bundle +
+  extension), `scripts/build-zxp.ps1` (`$Version`),
+  `com.cepnotes/js/main.js` (`CURRENT_VERSION`, shown by the release
+  button's tooltip), `com.cepnotes/index.html` cache-busters (`?v=XYZ`),
+  the README version badge, and `docs/SPEC.md`.
 
 ## Testing
 

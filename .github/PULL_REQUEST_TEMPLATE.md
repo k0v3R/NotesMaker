@@ -9,4 +9,4 @@
 - [ ] `docs/SPEC.md` updated if behavior changed
 - [ ] `CHANGELOG.md` entry added under `[Unreleased]`
 - [ ] ADR added in `docs/adr/` if this is an architectural change
-- [ ] Versions kept in sync (manifest, build script, index cache-busters, README badge, SPEC, CHANGELOG)
+- [ ] Versions kept in sync (the top released CHANGELOG entry is the source — static-checks enforces the rest)

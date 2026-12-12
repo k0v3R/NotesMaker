@@ -18,7 +18,7 @@ labels: bug
 **Environment**
 
 - Premiere Pro version:
-- Panel version (Window → Extensions → Cep Notes; see `ExtensionBundleVersion` in `com.cepnotes/CSXS/manifest.xml`):
+- Panel version (hover the tag button on the start page — "Cep Notes vX.Y.Z"):
 - Windows version:
 
 **Notes**

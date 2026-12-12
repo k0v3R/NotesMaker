@@ -79,6 +79,11 @@ order; §1–§4 are the core.
       never prompts
 - [ ] A read-only target → *Could not save* notice; buffer stays dirty
       (dot remains)
+- [ ] `Tab` in the editor, then **Ctrl+Z** → the insertion is undone and
+      the pre-Tab history still works (assigning the value used to wipe
+      the undo stack)
+- [ ] Dragging **text** (a selection within the editor) still moves text —
+      only file drags are intercepted
 
 ## 4. New notes & the dirty guard (R2, R3)
 
@@ -94,6 +99,9 @@ order; §1–§4 are the core.
       Discard switches, Save saves first, then switches
 - [ ] `Tab` in the editor inserts a tab at the caret (focus does not leave
       the editor)
+- [ ] While a sheet is open (unsaved-changes confirm or path entry), the
+      toolbar buttons are inert — no doc-bar/bottom-bar action starts
+      behind the sheet's back
 
 ## 5. Start page: recents & pins (R5)
 
@@ -178,7 +186,7 @@ Serve `com.cepnotes/` over any static server and open it in Chrome/Edge:
       desktop Chrome → the panel appears in the inspect list → **no console
       errors** on load, open, save, save-as, appearance changes
 - [ ] In DevTools console: `window.cep_node` exists and
-      `cep_node.require('fs')` works (Premiere's embedded Node 12/14/17);
+      `cep_node.require('fs')` works (Premiere's embedded Node 12/15/17);
       no bare global `require` is used by the panel
 - [ ] `scripts\build-zxp.ps1` produces `dist\CepNotes-<version>.zxp`, passes the
       script's `-verify` check, and unpacks as a valid ZIP with the same
@@ -187,8 +195,9 @@ Serve `com.cepnotes/` over any static server and open it in Chrome/Edge:
 ## 9. Automated tests (no Premiere needed)
 
 Three test scripts live in `tests/` and run against the repository as-is
-(Node ≥ 18; the browser tests also need Edge or Chrome — set
-`CEPNOTES_BROWSER` to override the auto-detected executable):
+(Node ≥ 22 — the suites use the global `WebSocket`; the browser tests also
+need Edge or Chrome — set `CEPNOTES_BROWSER` to override the
+auto-detected executable):
 
 ```powershell
 node --check com.cepnotes\js\main.js        # syntax
@@ -198,25 +207,32 @@ node tests\node-backend-test.mjs            # Node backend via a cep_node shim: 
 ```
 
 - `tests/static-checks.py` — the CI gate: manifest/`.debug` XML, version
-  consistency across manifest/build script/CHANGELOG/index/README/SPEC/
-  `main.js` `CURRENT_VERSION`, screenshot presence, CSInterface header,
-  no `?.`/`??`, notice timeout (3000 ms) and dialog-construction guards,
-  scrollbar cursor rules, every `getElementById` target present in
-  `index.html` (no duplicate ids), referenced resources exist, and every
-  relative markdown link resolves.
+  consistency (the expected version is derived from the top released
+  CHANGELOG entry; manifest/build script/index cache-buster/README badge/
+  SPEC/`main.js` `CURRENT_VERSION` must match it), screenshot presence,
+  CSInterface header, no `?.`/`??`, notice timeout (3000 ms) and
+  dialog-construction guards, scrollbar cursor rules, every
+  `getElementById` target present in `index.html` (no duplicate ids),
+  referenced resources exist, and every relative markdown link —
+  including `#anchor` targets — resolves to a real file/heading.
 - `tests/browser-test.mjs` — serves the panel locally and drives headless
   Edge/Chrome via CDP: open/edit/save against the demo filesystem,
   dirty guard (incl. Escape), recents/pins, Aa popover (themes, fonts,
   font size, line spacing, Word Wrap/Status Bar toggles), notice overlay
   (position, no reflow, 3 s auto-hide), scrollbar cursor swap, path
   pipeline (relative/quoted/invalid/missing), release popover links,
-  centred empty state, Tab insertion. It also regenerates the
+  centred empty state, Tab insertion (and its undoability), inert
+  toolbars while a modal sheet is open, and a CDP check that no uncaught
+  page exceptions occur. It also regenerates the
   screenshots in `docs/screenshots/` — commit them if they changed.
 - `tests/node-backend-test.mjs` — injects a callback-style `cep_node`
   shim before load so the real Node backend branch runs end-to-end:
   UTF-8 BOM / Windows-1251 → UTF-8 / UTF-16LE round-trips, CRLF/LF
   preservation, > 4 MB / folder / binary rejections, nested-folder
-  creation, overwrite confirmation.
+  creation, overwrite confirmation, the atomic save (temp file + rename,
+  no temp leftovers, locked-target fallback to an in-place write), the
+  access-denied error text, a deferred Save during an in-flight write,
+  and a stale open being discarded.
 - What automation cannot cover: the native ExtendScript dialogs and
   real-disk behavior inside Premiere — §0–§6 above remain the manual
   host checklist, and §8 the in-host developer checks.

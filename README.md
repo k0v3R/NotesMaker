@@ -8,7 +8,7 @@ Open, create, edit and save text files — scripts, shot lists, subtitle
 drafts, voiceover notes — right inside the editing UI, without switching
 windows.
 
-[![Version](https://img.shields.io/badge/version-0.2.6-2d8ceb?style=flat-square)](https://github.com/k0v3R/CepNotes/releases)
+[![Version](https://img.shields.io/badge/version-0.2.7-2d8ceb?style=flat-square)](https://github.com/k0v3R/CepNotes/releases)
 [![CI](https://github.com/k0v3R/CepNotes/actions/workflows/ci.yml/badge.svg)](https://github.com/k0v3R/CepNotes/actions/workflows/ci.yml)
 [![License](https://img.shields.io/badge/license-MIT-2d8ceb?style=flat-square)](LICENSE)
 [![Platform](https://img.shields.io/badge/platform-Windows-0078D4?style=flat-square)](docs/INSTALL.md)
@@ -40,7 +40,7 @@ files on disk, edited in place, with the recents list one click away.
 |---|---|---|
 | 📝 | **Real text files** | Open any plain-text file via the browse dialog (supported types only), drag-and-drop, or a typed path; create new notes in the panel. `.txt .md .srt .vtt .cue .log .csv .json .xml` and friends (≤ 4 MB). |
 | 🕐 | **Start page with recents & pins** | Last 10 unpinned files, most recent first; pinned files never expire and stay on top. Hover a row for **×** (remove from recents — the file is untouched) and **★** (pin). |
-| 💾 | **Honest saving** | Explicit save from the toolbar; unsaved changes are marked with a dot and guarded — closing, opening or creating over a dirty buffer asks first. Line endings (CRLF/LF), UTF-8 BOM and UTF-16LE are preserved; legacy Windows-1251 files open correctly and are re-saved as UTF-8 with a notice. |
+| 💾 | **Honest saving** | Explicit save from the toolbar; unsaved changes are marked with a dot and guarded — closing, opening or creating over a dirty buffer asks first. Saves are atomic (a crash mid-write cannot truncate the file). Line endings (CRLF/LF), UTF-8 BOM and UTF-16LE are preserved; legacy Windows-1251 files open correctly and are re-saved as UTF-8 with a notice. |
 | 🎨 | **Editor appearance** | The Docs Viewer **Aa** model: Dark (default) / Light / Sepia themes, Sans / Serif / Mono fonts, Word Wrap + Status Bar toggles, font size 10–32 px, line spacing 1–3 — applied live, persisted between sessions. |
 | 🧭 | **Premiere look** | Panel chrome auto-matches the host theme (uniform surfaces); the editor scrollbar is thin and square like Premiere's. `Ln/Col | chars` status in the bottom bar, one-click open in the system editor. |
 | 🔒 | **Zero network** | No requests, no accounts, no telemetry. The panel only ever touches files you point it at, through Premiere's embedded Node runtime. (The start page's tag button just links to the author and releases pages.) |
@@ -66,6 +66,8 @@ extensions). Then **restart Premiere Pro** and open
 **Option B — install a `.zxp` package:** download the latest `.zxp` from
 [GitHub Releases](https://github.com/k0v3R/CepNotes/releases) and install it
 with a ZXP installer (e.g. `ExManCmd` or Anastasiy's Extension Manager).
+The package is signed with a **self-signed** certificate — expect an
+*unverified publisher* warning (details in [docs/INSTALL.md](docs/INSTALL.md) §4.3).
 
 To remove: `scripts\uninstall.ps1`. For ZXP packaging details see
 [docs/INSTALL.md](docs/INSTALL.md).
@@ -97,7 +99,8 @@ UI works on real files).*
    path (parent folders are created; existing files ask before overwrite).
    An untitled note saves through Save as on the first save.
 4. Closing, opening or creating while the buffer is dirty asks
-   **Save / Discard / Cancel** first — nothing is lost silently.
+   **Save / Discard / Cancel** first — nothing is lost silently while the
+   panel is open (while a sheet is up, the toolbars are inert).
 5. The **Aa** popover switches the editing surface between Dark / Light /
    Sepia, Sans / Serif / Mono, `A−`/`A+` font size, line spacing 1–3, and
    — at its very bottom — the side-by-side **Word Wrap** / **Status Bar**
@@ -144,6 +147,13 @@ See [docs/PRIVACY.md](docs/PRIVACY.md) for the exact local-state inventory.
 
 ## Known limitations
 
+- No autosave: quitting Premiere (or the panel being unloaded) with
+  unsaved changes discards the buffer — the dirty guard only protects
+  in-panel switches (close/open/new).
+- Encoding detection covers UTF-8, UTF-16LE and, as a fallback for
+  anything that is not strict UTF-8, Windows-1251. Other legacy code
+  pages (cp1252, Latin-2, …) decode as Windows-1251 (mojibake) and are
+  re-saved as UTF-8 on save.
 - Windows only (the install/build scripts are PowerShell). The panel itself
   is plain HTML/JS and would load on macOS with a manual copy + debug mode,
   except for paths, the default notes folder and the system-editor command,
@@ -168,6 +178,8 @@ See [docs/PRIVACY.md](docs/PRIVACY.md) for the exact local-state inventory.
 | [CHANGELOG.md](CHANGELOG.md) | Release history |
 | [CONTRIBUTING.md](CONTRIBUTING.md) | Development setup, conventions, ADR process |
 | [SECURITY.md](SECURITY.md) | Reporting a vulnerability; supported scope |
+| [CODE_OF_CONDUCT.md](CODE_OF_CONDUCT.md) | Community standards |
+| [docs/RELEASING.md](docs/RELEASING.md) | Release checklist (for the maintainer) |
 
 ## Project structure
 
@@ -180,14 +192,15 @@ See [docs/PRIVACY.md](docs/PRIVACY.md) for the exact local-state inventory.
 │   └── js/                # CSInterface.js (Adobe API) + main.js (all logic)
 ├── scripts/               # install / uninstall / ZXP build (PowerShell)
 ├── tests/                 # automated tests (static checks + browser CDP suites)
-├── docs/                  # documentation set + screenshots
-└── .github/               # issue/PR templates, CI
+├── docs/                  # documentation set, ADRs, RELEASING.md + screenshots
+├── .github/               # issue/PR templates, CI
+└── LICENSE · NOTICE · CHANGELOG · CONTRIBUTING · SECURITY · CODE_OF_CONDUCT
 ```
 
 ## Contributing
 
 Pull requests are welcome. Please read
-[CONTRIBUTING.md](CONTRIBUTING.md) first — it covers the ES2017/Chromium-76
+[CONTRIBUTING.md](CONTRIBUTING.md) first — it covers the ES2017/Chromium-74
 baseline, the no-bundler rule, the ADR process for architectural changes and
 the manual test checklist. For security issues, see
 [SECURITY.md](SECURITY.md) — please do not open a public issue.
@@ -215,6 +228,6 @@ Original code is released under the [MIT License](LICENSE).
   official docs, CSInterface.js, ZXPSignCmd
 - [CEP 12 HTML Extension Cookbook](https://github.com/Adobe-CEP/CEP-Resources/blob/master/CEP_12.x/Documentation/CEP%2012%20HTML%20Extension%20Cookbook.md)
 - [Adobe-CEP/Samples](https://github.com/Adobe-CEP/Samples) — PProPanel sample
-- [Feather](https://feathericons.com/) — start-page row icons (MIT)
+- [Feather](https://feathericons.com/) — row and toolbar icons (MIT)
 - Sibling project [Docs Viewer](https://github.com/k0v3R/DocsViewer) — the
   appearance model, recents/pins and project layout this panel grew from

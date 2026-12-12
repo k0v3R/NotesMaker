@@ -28,16 +28,20 @@ documents for CEP extension developers. If you redistribute Cep Notes,
 keep the file and its header intact.
 
 ------------------------------------------------------------------------------
-2. Feather icons (two inline SVG paths)
+2. Feather icons (inline SVG paths)
 ------------------------------------------------------------------------------
 Used in:  com.cepnotes/js/main.js — start-page row actions (close ×, star ★)
+          com.cepnotes/index.html — toolbar glyphs: New (file-plus), Save
+          (save), Open (folder). Save as… is the Feather save glyph with an
+          added insert arrow; the release button's tag is an adapted tag
+          glyph (path rewritten from the Feather set's tag).
 Copyright 2013-2023 Cole Bemis
 License:  MIT — https://github.com/feathericons/feather/blob/main/LICENSE
 Source:   https://feathericons.com/
 
-The two icon paths are reproduced from the Feather set (x, star) and remain
-under the Feather MIT license. The rest of the toolbar glyphs are original
-to this project.
+These icon paths are reproduced or adapted from the Feather set and remain
+under the Feather MIT license. The remaining toolbar glyphs and the
+file-type icons are original to this project.
 
 ------------------------------------------------------------------------------
 3. Adobe ZXPSignCmd (build-time download, not distributed here)

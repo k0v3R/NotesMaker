@@ -6,6 +6,65 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.2.7] - 2026-12-13
+
+Release-readiness pass: correctness hardening in the save path, a
+documentation accuracy audit against Adobe's CEP cookbook, and community
+files for the first public GitHub release.
+
+### Fixed
+- Saving is now **atomic** inside Premiere: the bytes land in a sibling
+  temp file that is renamed over the target, so a crash mid-write can no
+  longer truncate the note; when the target is locked
+  (EPERM/EACCES/EBUSY/EXDEV) the panel falls back to an in-place write,
+  and the temp file is removed on every failure path
+- A save that finishes after the file was closed or switched no longer
+  re-targets the newly open document: the bytes still land (the file is
+  listed in recents), but the open file keeps its own identity,
+  snapshot and queued follow-up. A second Save clicked while a write is
+  in flight is deferred until the first settles
+- A slow open can no longer clobber a newer document: starting a new
+  note, closing, or opening another file cancels the stale read
+- `EPERM`/`EBUSY` file errors now report *Access denied or the file is
+  in use* instead of the false *That path is a folder* diagnosis
+  (reserved for `EISDIR`)
+- Modal sheets now make the toolbars inert — clicks on the doc bar and
+  the bottom bar can no longer start actions behind a sheet's back — and
+  a sheet displacing another sheet runs the displaced one's cancel
+  handler, so no stale queued action survives
+- `Tab` in the editor inserts through the native editing command:
+  **Ctrl+Z keeps working** across tab insertions (assigning the value
+  used to wipe the undo history)
+- Dragging **text** (e.g. moving a selection inside the editor) is no
+  longer swallowed by the file drop handler — only file drags are
+  intercepted
+- A stray token in `upsertFile` (` 32 `) removed; stale comments fixed
+  (release-check header, row-actions width, doc-bar status, Chromium 76)
+
+### Changed
+- Version bookkeeping reduced by one spot: `tests/static-checks.py` now
+  derives the expected version from the top released CHANGELOG entry
+  instead of its own constant
+- The `.zxp` package now ships `LICENSE` and `NOTICE` next to the
+  extension files, and validates the `-Version` parameter format
+- CI: explicit `permissions`, Node 22 (20 is end of life); static
+  checks also validate `#anchor` targets in local markdown files now
+- Tests: the Node suites use the global `WebSocket` and require
+  **Node ≥ 22** (docs said ≥ 18); new coverage for the atomic save,
+  error mapping, save/open races and modal locking; the dead
+  `window.__errs` assertion replaced with real CDP exception tracking;
+  the stray `start-page-pinned.png` shot removed
+- Documentation audit: Chromium/Node versions corrected per Adobe's CEP
+  cookbook (CEP 10 = Chromium 74 / Node 12, CEP 11 = 88 / 15, CEP 12 =
+  99 / 17), the PPRO↔CEP table fixed (15.4 → CEP 11, 25.0 → CEP 12),
+  the broken `INSTALL.md#debug-mode` anchor repaired, NOTICE's Feather
+  attribution completed (save/new-file/folder glyphs are Feather too),
+  ADR references in SPEC corrected
+
+### Added
+- `CODE_OF_CONDUCT.md` (Contributor Covenant 3.0)
+- `docs/RELEASING.md` — the release checklist
+
 ## [0.2.6] - 2026-12-12
 
 ### Fixed

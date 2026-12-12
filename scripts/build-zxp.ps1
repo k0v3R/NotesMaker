@@ -4,12 +4,16 @@
 # Usage:  powershell -ExecutionPolicy Bypass -File scripts\build-zxp.ps1
 
 param(
-    [string]$Version = '0.2.6',
+    [string]$Version = '0.2.7',
     [string]$CertPassword = 'cepnotes-2026'
 )
 
 $ErrorActionPreference = 'Stop'
 $ProgressPreference = 'SilentlyContinue'
+
+if ($Version -notmatch '^\d+\.\d+\.\d+$') {
+    throw "Version must be X.Y.Z (used in file names and paths), got: $Version"
+}
 
 $root = Split-Path -Parent $PSScriptRoot
 $extDir = Join-Path $root 'com.cepnotes'
@@ -37,14 +41,17 @@ if (-not (Test-Path $cert)) {
 }
 
 # 3. Staging copy in %TEMP%: the remote-debug file (.debug) never ships in the
-#    ZXP, and the signer writes mimetype/META-INF into its INPUT folder — into
-#    the staging copy here, never into the repository.
+#    ZXP, while LICENSE and NOTICE do (the MIT license and the third-party
+#    notices travel with the package), and the signer writes mimetype/META-INF
+#    into its INPUT folder — into the staging copy here, never into the repo.
 $stage = Join-Path $env:TEMP ("cn-zxp-stage-" + $Version)
 if (Test-Path $stage) { Remove-Item $stage -Recurse -Force }
 New-Item -ItemType Directory -Force -Path $stage | Out-Null
 Get-ChildItem -Path $extDir -Force |
     Where-Object { $_.Name -notin @('.debug', 'META-INF', 'mimetype') } |
     Copy-Item -Destination $stage -Recurse -Force
+Copy-Item (Join-Path $root 'LICENSE') $stage -Force
+Copy-Item (Join-Path $root 'NOTICE') $stage -Force
 
 # 4. Signing. No -tsa: with ZXPSignCmd 4.1.103 the timestamp step fails and
 #    aborts signing; a self-signed personal cert does not need one.

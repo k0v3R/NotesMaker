@@ -13,7 +13,7 @@ user's files from inside Premiere Pro are:
    the panel must call `cep_node.require('fs')`, never a bare global
    `require` (that would need `--mixed-context`, which also weakens the
    isolation the separate context exists for).
-2. **ExtendScript** (`File.openDialog` / `File.saveDialog` via
+2. **ExtendScript** (`File.openDialog` / `new File(name).saveDlg` via
    `CSInterface.evalScript`): gives native Windows dialogs with no extra
    flags, but its availability/result shape varies by host version and it
    cannot be exercised outside Premiere at all.

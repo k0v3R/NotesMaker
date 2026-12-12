@@ -2,9 +2,10 @@
 
 ## Supported versions
 
-Only the latest release receives fixes. Cep Notes is a personal,
-unsigned-extension panel: install it from this repository (or a `.zxp`
-you built yourself) and review the source — it is short on purpose.
+Only the latest release receives fixes. Cep Notes is a personal panel
+distributed either as installable source (debug mode via the install
+script) or as a **self-signed** `.zxp` you can build yourself — review
+the source; it is short on purpose.
 
 ## Threat model in one paragraph
 

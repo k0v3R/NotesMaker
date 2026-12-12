@@ -61,8 +61,8 @@ into that folder (if a ZXP was built in this tree, skip the `META-INF/` and
 
 ```
 HKEY_CURRENT_USER\Software\Adobe\CSXS.10   (PPRO 14.4 / 2020)
-HKEY_CURRENT_USER\Software\Adobe\CSXS.11   (PPRO 15.x / 2021–22)
-HKEY_CURRENT_USER\Software\Adobe\CSXS.12   (PPRO 23+ / current)
+HKEY_CURRENT_USER\Software\Adobe\CSXS.11   (PPRO 15.4 / 2021+)
+HKEY_CURRENT_USER\Software\Adobe\CSXS.12   (PPRO 25 / current)
 ```
 
 New → **String Value** → name `PlayerDebugMode`, value `1`.
@@ -90,7 +90,9 @@ The script:
    password `cepnotes-2026` by default — override with
    `-CertPassword <pw>`).
 3. Signs a staging copy of `com.cepnotes/` (`.debug` excluded — the
-   remote-debug port mapping never ships) into `dist\CepNotes-<version>.zxp`
+   remote-debug port mapping never ships; `LICENSE` and `NOTICE` are
+   copied in — the license must travel with the package) into
+   `dist\CepNotes-<version>.zxp`
    and verifies the signature with `-verify`; a signing or verification
    failure fails the build.
 
@@ -108,8 +110,7 @@ step fails, and a self-signed personal cert does not need one.
 ### 4.2 Install the ZXP
 
 Options on a target machine:
-- **ExManCmd** (Adobe Extension Manager command line, bundled with CEP
-  development): `ExManCmd.exe /install dist\CepNotes-0.2.6.zxp`
+- **ExManCmd** (Adobe Extension Manager command line): `ExManCmd.exe /install dist\CepNotes-<version>.zxp`
 - Any third-party ZXP installer (e.g. Anastasiy's Extension Manager)
 - Manual: a `.zxp` is a ZIP — for personal debug installs §2 is simpler.
 

@@ -1,6 +1,6 @@
 # Functional Specification — Cep Notes
 
-Version: 0.2.6 · Status: implemented · Panel ID: `com.cepnotes.panel`
+Version: 0.2.7 · Status: implemented · Panel ID: `com.cepnotes.panel`
 
 ## 1. Purpose
 
@@ -15,18 +15,18 @@ narrow: one file at a time, plain text only, explicit saving, no network.
 ### 2.1 Must have
 | # | Requirement |
 |---|---|
-| R1 | Open a text file from disk: native browse dialog (bottom-bar **Open**), drag-and-drop onto the panel, or a typed path in the fallback path-entry sheet |
+| R1 | Open a text file from disk: native browse dialog (bottom-bar **Open**), drag-and-drop onto the panel, or a typed path in the fallback path-entry sheet ([ADR-0001](adr/ADR-0001-filesystem-via-embedded-node.md)) |
 | R2 | Create a new untitled note in the panel and save it to a chosen path |
 | R3 | Edit the open file in a text editor surface with an honest dirty state: unsaved changes are marked, and closing/opening/creating over them asks first (Save / Discard / Cancel) |
-| R4 | Save in place preserving path, line endings (CRLF/LF), UTF-8 BOM and UTF-16LE encoding; Save as to a new path, creating parent folders, confirming overwrites |
+| R4 | Save in place preserving path, line endings (CRLF/LF), UTF-8 BOM and UTF-16LE encoding; Save as to a new path, creating parent folders, confirming overwrites ([ADR-0002](adr/ADR-0002-explicit-save-and-encoding.md)) |
 | R5 | Start page listing recent files by name and path (last 10 unpinned, plus pins that never expire and always sort first) |
-| R6 | Editor appearance: background theme presets, font family, font size and line spacing — adjustable live and persisted ([ADR-0002](adr/ADR-0002-explicit-save-and-encoding.md)) |
+| R6 | Editor appearance: background theme presets, font family, font size and line spacing — adjustable live and persisted |
 
 ### 2.2 Also included (per product decision)
 | # | Requirement |
 |---|---|
 | N1 | Bottom control bar (always visible): start page — New · Open (left) · release button (right, start page only); editor — save · save-as · open-in-system-editor (left) · status `Ln/Col \| chars` · appearance (Aa) (right); the Word Wrap / Status Bar toggles and font size live in the Aa popover |
-| N2 | Uniform surface palette for chrome: toolbars and page share one host-matched background ([ADR-0001](adr/ADR-0001-filesystem-via-embedded-node.md)) |
+| N2 | Uniform surface palette for chrome: toolbars and page share one host-matched background |
 | N3 | Local debug install script + signed ZXP build script |
 | N4 | `Ln/Col \| total chars` status in the bottom bar, left of Aa (toggleable via *Status Bar* in the Aa popover); `Tab` inserts a tab; resume of the last open file on panel reopen |
 
@@ -82,7 +82,9 @@ narrow: one file at a time, plain text only, explicit saving, no network.
 
 ### 3.3 Editor surface
 - The editing area is a `<textarea>` over the whole viewport. **Tab**
-  inserts a tab character at the caret (selection is replaced); spellcheck
+  inserts a tab character at the caret (selection is replaced) through
+  the textarea's native insert command, so **Ctrl+Z keeps working**
+  across insertions; spellcheck
   is off (the panel has no dictionary worth trusting for multilingual notes).
 - The document bar shows a type-colored file icon, the **file name**, a
   blue dot **immediately right of the name** while there are unsaved
@@ -116,6 +118,14 @@ narrow: one file at a time, plain text only, explicit saving, no network.
 - Encodings round-trip: UTF-8 BOM and UTF-16LE are re-encoded faithfully;
   a Windows-1251 source is re-saved as **UTF-8** (JavaScript cannot encode
   Windows-1251) and the saved notice says so.
+- **Writes are atomic**: the bytes land in a sibling temp file that is
+  renamed over the target, so an interrupted save cannot truncate the
+  file (a locked target falls back to an in-place write). A save is
+  bound to the document that started it — closing or switching the file
+  while a write is in flight never applies the result to the wrong
+  document, and a second Save clicked in the meantime is deferred until
+  the first settles. A slow open likewise cannot clobber a newer
+  document: a stale read is discarded.
 - Every successful save confirms inline (*Saved \<name\>*), updates the
   recents list and the resume pointer, and clears the dirty state.
   Write errors (denied, disk full, missing folder) surface as a notice
@@ -124,9 +134,11 @@ narrow: one file at a time, plain text only, explicit saving, no network.
 
 ### 3.5 Unsaved-changes guard
 - Closing (**×**), opening another file, and creating a new note while the
-  buffer is dirty open one confirmation sheet: *“\<name\>” has unsaved
-  changes. Save before \<closing/opening/creating\>?* with **Save**,
-  **Discard** and **Cancel**. Escape and backdrop click cancel.
+  buffer is dirty open one confirmation sheet: *"\<name\>" has unsaved
+  changes. Save before closing the file / opening another file / starting
+  a new note?"* with **Save**, **Discard** and **Cancel**. Escape and
+  backdrop click cancel. While a sheet is open the toolbars are inert —
+  no toolbar action can start behind its back.
 - Choosing **Save** for an untitled note chains into the Save as flow; if
   the user cancels that dialog, the pending switch is abandoned and the
   buffer stays open and dirty — nothing is silently dropped.
@@ -188,7 +200,8 @@ narrow: one file at a time, plain text only, explicit saving, no network.
 - The external-link button opens the current file in its default Windows
   application (`cmd /c start`), so a note can jump to Notepad/VS Code with
   one click. Disabled for untitled notes (nothing on disk yet). Outside
-  Premiere it reports that this is host-only.
+  Premiere it shows an error notice — the demo backend cannot reach the
+  system's file associations.
 
 ### 3.10 Keyboard
 - The panel defines **no keyboard shortcuts** — `Ctrl+N/O/S` and friends
@@ -220,7 +233,8 @@ narrow: one file at a time, plain text only, explicit saving, no network.
 | File over 4 MB | Notice with the size; refused before reading |
 | Folder path | Notice *That path is a folder, not a file* |
 | Missing file | Notice *File not found: \<path\>*; edited file (if any) untouched |
-| Access denied / disk full on save | Notice with the reason (auto-hides after 3 s); buffer stays dirty |
+| Access denied / file in use / disk full on save | Notice with the reason (auto-hides after 3 s); buffer stays dirty |
+| Crash mid-write | The save is atomic (temp file + rename): the previous file contents survive |
 | Native dialog unavailable (dev browser / host quirk) | Path-entry sheet fallback with sensible defaults |
 | User cancels native Save/Open dialog | Silent no-op; a queued switch (after Save) is abandoned, buffer stays dirty |
 | Unsaved buffer + close/open/new | Save / Discard / Cancel sheet; Cancel keeps everything |
@@ -234,7 +248,7 @@ narrow: one file at a time, plain text only, explicit saving, no network.
 |---|---|
 | Host | Premiere Pro (PPRO) `[14.4, 99.9]` (CEP 10–12) |
 | Manifest | CSXS version 5.0, `RequiredRuntime` CSXS 6.0 |
-| Engine | CEP's CEF: Chromium 76 (CEP 10) … Chromium 99 (CEP 12) + embedded Node 12–17 (`--enable-nodejs`) |
+| Engine | CEP's CEF: Chromium 74 (CEP 10) … Chromium 99 (CEP 12) + embedded Node 12–17 (`--enable-nodejs`) |
 | JS baseline | ES2017 — no optional chaining / nullish coalescing (Chromium < 80) |
 | OS | Windows 10/11 (PowerShell install/build scripts; Windows paths, `cmd /c start`) |
 
