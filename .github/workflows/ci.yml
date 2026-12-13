@@ -20,7 +20,7 @@ jobs:
           node-version: 22
 
       - name: Panel JS parses
-        run: node --check com.cepnotes/js/main.js
+        run: node --check com.notesmaker/js/main.js
 
       - name: Static checks (XML, versions, anchors, images, ES2017 baseline, id wiring, doc links)
         run: python3 tests/static-checks.py

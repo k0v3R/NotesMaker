@@ -14,8 +14,8 @@ Desktop.ini
 dist/
 
 # ZXPSignCmd writes mimetype/META-INF into the signed source folder
-com.cepnotes/META-INF/
-com.cepnotes/mimetype
+com.notesmaker/META-INF/
+com.notesmaker/mimetype
 .rnd
 
 # --- Scratch ---

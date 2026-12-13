@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """
-Static checks for the Cep Notes repository (no host needed):
+Static checks for the Notes Maker repository (no host needed):
 
 - CSXS manifest / .debug are well-formed XML
 - version consistency: the expected version comes from the top released
@@ -36,13 +36,13 @@ def check(name, cond, extra=""):
         ok = False
 
 
-ext = ROOT / "com.cepnotes"
+ext = ROOT / "com.notesmaker"
 manifest_path = ext / "CSXS" / "manifest.xml"
 index_path = ext / "index.html"
 main_js_path = ext / "js" / "main.js"
 
 # --- XML well-formedness -------------------------------------------------
-for rel in ("com.cepnotes/CSXS/manifest.xml", "com.cepnotes/.debug"):
+for rel in ("com.notesmaker/CSXS/manifest.xml", "com.notesmaker/.debug"):
     try:
         ET.parse(str(ROOT / rel))
         check(f"XML ok: {rel}", True)
@@ -68,7 +68,7 @@ m = re.search(r'ExtensionBundleVersion="([^"]+)"', manifest)
 v = m.group(1) if m else None
 check(f"bundle version == {EXPECTED_VERSION}", v == EXPECTED_VERSION, v)
 check("extension version matches bundle",
-      f'Extension Id="com.cepnotes.panel" Version="{v}"' in manifest)
+      f'Extension Id="com.notesmaker.panel" Version="{v}"' in manifest)
 check("build-zxp.ps1 version matches", f"$Version = '{v}'" in build)
 check("index.html cache-buster current",
       f"?v={v.replace('.', '')}" in index_html if v else False)

@@ -1,4 +1,4 @@
-# Testing Checklist — Cep Notes
+# Testing Checklist — Notes Maker
 
 The panel runs inside Premiere, so final verification is manual (§0–§6 are
 Premiere-only; §7 is the dev-browser pass that needs no host). Check off in
@@ -7,9 +7,9 @@ order; §1–§4 are the core.
 ## 0. Install
 
 - [ ] `scripts\install.ps1` finishes without errors; files exist under
-      `%APPDATA%\Adobe\CEP\extensions\com.cepnotes\` (`CSXS\manifest.xml`,
+      `%APPDATA%\Adobe\CEP\extensions\com.notesmaker\` (`CSXS\manifest.xml`,
       `index.html`, `js\`, `css\`, `.debug`)
-- [ ] After restarting Premiere Pro: **Window → Extensions → Cep Notes**
+- [ ] After restarting Premiere Pro: **Window → Extensions → Notes Maker**
       opens the panel on the start page: **no header row, no hint**, just
       a centred two-line empty-state block while the list is empty
 - [ ] Visual: the **bottom bar is visible on the start page** — **New ·
@@ -31,7 +31,7 @@ order; §1–§4 are the core.
       instead of failing silently)
 - [ ] In the fallback path sheet (dev browser / host dialog unavailable):
       a full path opens; a path wrapped in quotes also works; a bare name
-      (`notes.txt`) opens/saves inside `%USERPROFILE%\Documents\CepNotes`
+      (`notes.txt`) opens/saves inside `%USERPROFILE%\Documents\NotesMaker`
 - [ ] Open a **`.srt`** and a **`.md`** via the dialog → both open, each
       with its colored icon (extension-less files open via the path
       sheet / drag-and-drop — the dialog filter lists extensions only)
@@ -73,7 +73,7 @@ order; §1–§4 are the core.
 - [ ] **Save as…** shows the Windows save dialog with the name field
       prefilled (**Untitled.txt** for a new note) and the type set to
       **Text files (*.txt)** — not the name echoed into the type field;
-      saving to `Documents\CepNotes\sub\deep.txt` creates the folders
+      saving to `Documents\NotesMaker\sub\deep.txt` creates the folders
 - [ ] Save-as onto an **existing other file** asks Overwrite/Cancel;
       Cancel keeps both files intact; Save as onto the file's own path
       never prompts
@@ -136,7 +136,7 @@ order; §1–§4 are the core.
       font-size group in the bar (New/Open and the release button are on
       the start page; the rest in the Aa popover)
 - [ ] **Release button** (tag icon, bottom right, **start page only**):
-      hovering shows *Cep Notes vX.Y.Z*; clicking opens the release
+      hovering shows *Notes Maker vX.Y.Z*; clicking opens the release
       popover with two side-by-side link buttons — **[k0v3R]** (author's
       GitHub profile) and **[Releases]** — both opening in the default
       browser; no update check, no status line
@@ -169,7 +169,7 @@ order; §1–§4 are the core.
 
 ## 7. Dev-browser pass (no Premiere)
 
-Serve `com.cepnotes/` over any static server and open it in Chrome/Edge:
+Serve `com.notesmaker/` over any static server and open it in Chrome/Edge:
 
 - [ ] No console errors on load; three seeded files are listed (first one
       pinned, divider below it); no empty-state text while they exist
@@ -188,7 +188,7 @@ Serve `com.cepnotes/` over any static server and open it in Chrome/Edge:
 - [ ] In DevTools console: `window.cep_node` exists and
       `cep_node.require('fs')` works (Premiere's embedded Node 12/15/17);
       no bare global `require` is used by the panel
-- [ ] `scripts\build-zxp.ps1` produces `dist\CepNotes-<version>.zxp`, passes the
+- [ ] `scripts\build-zxp.ps1` produces `dist\NotesMaker-<version>.zxp`, passes the
       script's `-verify` check, and unpacks as a valid ZIP with the same
       files (and **no** `.debug`)
 
@@ -196,11 +196,11 @@ Serve `com.cepnotes/` over any static server and open it in Chrome/Edge:
 
 Three test scripts live in `tests/` and run against the repository as-is
 (Node ≥ 22 — the suites use the global `WebSocket`; the browser tests also
-need Edge or Chrome — set `CEPNOTES_BROWSER` to override the
+need Edge or Chrome — set `NOTESMAKER_BROWSER` to override the
 auto-detected executable):
 
 ```powershell
-node --check com.cepnotes\js\main.js        # syntax
+node --check com.notesmaker\js\main.js        # syntax
 python tests\static-checks.py               # XML, versions, images, ES2017, id wiring, doc links (also runs in CI)
 node tests\browser-test.mjs                 # full UI against the demo filesystem (CDP); refreshes docs\screenshots\
 node tests\node-backend-test.mjs            # Node backend via a cep_node shim: encodings, EOL, rejections, save-as

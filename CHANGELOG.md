@@ -9,6 +9,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 ## [0.2.8] - 2026-12-13
 
 ### Changed
+- The project is renamed to **Notes Maker** (repo `k0v3R/NotesMaker`):
+  extension ID `com.notesmaker.panel`, default notes folder
+  `Documents\NotesMaker`, package asset `NotesMaker-0.2.8.zxp`. Uninstall
+  the old `com.cepnotes` build before installing this one; panel state
+  (recents, pins, appearance) starts fresh — files on disk are untouched
 - The empty start page now says what to do and which file types the panel
   reads: **Create or open a file to get started** with a dimmed *Supports
   plain text, markdown, subtitles and other.* line replaces the bare

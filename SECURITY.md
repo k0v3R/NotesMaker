@@ -1,8 +1,8 @@
-# Security Policy — Cep Notes
+# Security Policy — Notes Maker
 
 ## Supported versions
 
-Only the latest release receives fixes. Cep Notes is a personal panel
+Only the latest release receives fixes. Notes Maker is a personal panel
 distributed either as installable source (debug mode via the install
 script) or as a **self-signed** `.zxp` you can build yourself — review
 the source; it is short on purpose.

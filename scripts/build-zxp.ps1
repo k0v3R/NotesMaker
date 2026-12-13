@@ -1,11 +1,11 @@
-# Builds the signed ZXP package of Cep Notes.
+# Builds the signed ZXP package of Notes Maker.
 # Uses ZXPSignCmd from Adobe-CEP/CEP-Resources (downloaded on first run).
 #
 # Usage:  powershell -ExecutionPolicy Bypass -File scripts\build-zxp.ps1
 
 param(
     [string]$Version = '0.2.8',
-    [string]$CertPassword = 'cepnotes-2026'
+    [string]$CertPassword = 'notesmaker-2026'
 )
 
 $ErrorActionPreference = 'Stop'
@@ -16,9 +16,9 @@ if ($Version -notmatch '^\d+\.\d+\.\d+$') {
 }
 
 $root = Split-Path -Parent $PSScriptRoot
-$extDir = Join-Path $root 'com.cepnotes'
+$extDir = Join-Path $root 'com.notesmaker'
 $distDir = Join-Path $root 'dist'
-$out = Join-Path $distDir ("CepNotes-" + $Version + ".zxp")
+$out = Join-Path $distDir ("NotesMaker-" + $Version + ".zxp")
 
 if (-not (Test-Path $extDir)) { throw "Extension not found: $extDir" }
 if (-not (Test-Path $distDir)) { New-Item -ItemType Directory -Force -Path $distDir | Out-Null }
@@ -35,7 +35,7 @@ if (-not (Test-Path $tool)) {
 $cert = Join-Path $env:TEMP 'cn-signing.p12'
 if (-not (Test-Path $cert)) {
     Write-Host 'Creating a self-signed certificate...'
-    & $tool -selfSignedCert RU Moscow 'k0v3R' 'Cep Notes' $CertPassword $cert | Out-Null
+    & $tool -selfSignedCert RU Moscow 'k0v3R' 'Notes Maker' $CertPassword $cert | Out-Null
     if ($LASTEXITCODE -ne 0) { throw "ZXPSignCmd -selfSignedCert failed (exit $LASTEXITCODE)" }
     if (-not (Test-Path $cert)) { throw 'Failed to create the certificate' }
 }

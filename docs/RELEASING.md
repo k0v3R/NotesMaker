@@ -1,6 +1,6 @@
-# Releasing — Cep Notes
+# Releasing — Notes Maker
 
-The checklist for cutting a release. Cep Notes keeps no release branches:
+The checklist for cutting a release. Notes Maker keeps no release branches:
 a release is a commit on `main` (with every version spot in sync), a
 `vX.Y.Z` tag, and a GitHub Release carrying the built `.zxp`.
 
@@ -11,16 +11,16 @@ a release is a commit on `main` (with every version spot in sync), a
       heading is the **source of truth** for the version:
       `tests/static-checks.py` derives the expected version from it.
 - [ ] Keep the version spots in sync — CI enforces them:
-      `com.cepnotes/CSXS/manifest.xml` (bundle + extension),
+      `com.notesmaker/CSXS/manifest.xml` (bundle + extension),
       `scripts/build-zxp.ps1` (`$Version` default),
-      `com.cepnotes/js/main.js` (`CURRENT_VERSION`),
-      `com.cepnotes/index.html` cache-busters (`?v=XYZ`),
+      `com.notesmaker/js/main.js` (`CURRENT_VERSION`),
+      `com.notesmaker/index.html` cache-busters (`?v=XYZ`),
       the README version badge, `docs/SPEC.md`.
 
 ## 2. Verify
 
 ```powershell
-node --check com.cepnotes/js/main.js
+node --check com.notesmaker/js/main.js
 python tests/static-checks.py
 node tests/browser-test.mjs       # rewrites docs/screenshots/ — commit if the UI changed
 node tests/node-backend-test.mjs
@@ -42,7 +42,7 @@ need Node ≥ 22 and a local Edge/Chrome.)
 powershell -ExecutionPolicy Bypass -File scripts\build-zxp.ps1
 ```
 
-Produces `dist\CepNotes-<version>.zxp` (gitignored). The script
+Produces `dist\NotesMaker-<version>.zxp` (gitignored). The script
 verifies the signature itself; for an extra check, unpack the `.zxp`
 (it is a ZIP) and confirm: `LICENSE` and `NOTICE` present, **no**
 `.debug`, and the manifest carries the release version.
@@ -52,7 +52,7 @@ verifies the signature itself; for an extra check, unpack the `.zxp`
 - [ ] Commit the release (`docs/`, `CHANGELOG.md`, version spots,
       screenshots if intended), e.g. `chore: release X.Y.Z`.
 - [ ] Tag: `git tag vX.Y.Z && git push origin main --tags`.
-- [ ] GitHub Release: `gh release create vX.Y.Z dist\CepNotes-X.Y.Z.zxp
+- [ ] GitHub Release: `gh release create vX.Y.Z dist\NotesMaker-X.Y.Z.zxp
       --title "X.Y.Z" --notes-file <notes>` with the notes taken from the
       matching CHANGELOG section.
 - [ ] Optional: attach a SHA-256 checksum file next to the `.zxp`.

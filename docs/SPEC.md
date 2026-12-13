@@ -1,6 +1,6 @@
-# Functional Specification — Cep Notes
+# Functional Specification — Notes Maker
 
-Version: 0.2.8 · Status: implemented · Panel ID: `com.cepnotes.panel`
+Version: 0.2.8 · Status: implemented · Panel ID: `com.notesmaker.panel`
 
 ## 1. Purpose
 
@@ -58,7 +58,7 @@ narrow: one file at a time, plain text only, explicit saving, no network.
 - The **path-entry sheet** accepts a full Windows path (a value wrapped in
   quotes is unwrapped; `/` is treated as `\`). A **bare file name** or
   relative path resolves inside the default notes folder —
-  `%USERPROFILE%\Documents\CepNotes` in Premiere, the demo equivalent in a
+  `%USERPROFILE%\Documents\NotesMaker` in Premiere, the demo equivalent in a
   dev browser. Enter or the apply button submits; invalid paths are
   reported inside the sheet.
 - Every path — from dialog, drop, sheet, or the stored recents — passes
@@ -157,7 +157,7 @@ narrow: one file at a time, plain text only, explicit saving, no network.
   **right-click does nothing**.
 - Every opened/saved file is stored as `{ path, name, pinned, openedAt }`
   (deduplicated by case-insensitive path) in localStorage under a
-  `cepnotes.`-prefixed key. Unpinned entries are capped at **10**;
+  `notesmaker.`-prefixed key. Unpinned entries are capped at **10**;
   **pinned** entries never expire and always sort first, separated from the
   rest by a divider line. Row actions appear **on hover only**, overlaid
   at the row's right edge: unhovered, the path fills the full row width;
@@ -173,7 +173,7 @@ narrow: one file at a time, plain text only, explicit saving, no network.
   *File not found* notice, and its recents entry stays (remove it with ×).
 
 ### 3.7 Editor appearance (Aa)
-- Mirrors the Docs Viewer reading appearance, applied to the editing
+- A reading-app-style appearance model, applied to the editing
   surface only (chrome keeps the host palette): **Theme** — Dark (default),
   Light, Sepia fixed presets (background/foreground/scrollbar colors);
   **Font** — Sans (default), Serif (Georgia), Mono (Consolas); **font
@@ -184,7 +184,7 @@ narrow: one file at a time, plain text only, explicit saving, no network.
   (default on) and **Status Bar** (default on — shows `Ln/Col | chars` in
   the bottom bar left of Aa; off hides the whole status).
 - The popover closes on any click outside it, on the modal sheets, and on
-  Escape. Settings persist under `cepnotes.appearance` and apply to every
+  Escape. Settings persist under `notesmaker.appearance` and apply to every
   file. The editor scrollbar follows the active theme (thin, square).
 
 ### 3.8 Theming (chrome)
@@ -216,12 +216,12 @@ narrow: one file at a time, plain text only, explicit saving, no network.
 ### 3.11 Release button & links
 - On the **start page only**, the bottom bar's right side holds a
   **release button** (tag icon; hidden while editing). Its tooltip shows
-  the running version (*Cep Notes vX.Y.Z*). Clicking it opens a small
+  the running version (*Notes Maker vX.Y.Z*). Clicking it opens a small
   popover (like the Aa one, anchored bottom-right) — it does not navigate
   anywhere by itself.
 - The popover holds two link buttons side by side: **k0v3R** (the
   author's GitHub profile, `github.com/k0v3R`) and **Releases**
-  (`github.com/k0v3R/CepNotes/releases`). Both open in the default
+  (`github.com/k0v3R/NotesMaker/releases`). Both open in the default
   browser. There is no update check and no network request from the
   panel itself.
 

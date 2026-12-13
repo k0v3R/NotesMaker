@@ -1,4 +1,4 @@
-# Contributing — Cep Notes
+# Contributing — Notes Maker
 
 Pull requests are welcome. The panel is deliberately small: one HTML file,
 one CSS file, one JS file, no build step, no npm. Please keep it that way.
@@ -11,8 +11,8 @@ one CSS file, one JS file, no build step, no npm. Please keep it that way.
    powershell -ExecutionPolicy Bypass -File scripts\install.ps1
    ```
 
-2. Restart Premiere Pro, open **Window → Extensions → Cep Notes**.
-3. For UI-only iteration without Premiere, serve `com.cepnotes/` with any
+2. Restart Premiere Pro, open **Window → Extensions → Notes Maker**.
+3. For UI-only iteration without Premiere, serve `com.notesmaker/` with any
    static file server and open it in Chrome/Edge. File access falls back
    to the localStorage demo filesystem (see
    [ADR-0001](docs/adr/ADR-0001-filesystem-via-embedded-node.md)); native
@@ -29,7 +29,7 @@ To re-install after changes, run the install script again (it overwrites).
   fallback. CI enforces the syntax part.
 - **No bundler, no dependencies.** If it needs a build step, it does not
   belong in this panel.
-- Vanilla JS in a single IIFE (`com.cepnotes/js/main.js`), CSS custom
+- Vanilla JS in a single IIFE (`com.notesmaker/js/main.js`), CSS custom
   properties for theming (host skin for chrome, appearance vars for the
   editor surface) — mirror the existing structure when adding UI.
 - Every path that enters the panel goes through `parseTextPath()`; every
@@ -41,10 +41,10 @@ To re-install after changes, run the install script again (it overwrites).
 - Keep versions in sync when bumping: the top released `## [X.Y.Z]`
   heading in `CHANGELOG.md` is the source of truth;
   `tests/static-checks.py` derives the expected version from it and
-  enforces the rest — `com.cepnotes/CSXS/manifest.xml` (bundle +
+  enforces the rest — `com.notesmaker/CSXS/manifest.xml` (bundle +
   extension), `scripts/build-zxp.ps1` (`$Version`),
-  `com.cepnotes/js/main.js` (`CURRENT_VERSION`, shown by the release
-  button's tooltip), `com.cepnotes/index.html` cache-busters (`?v=XYZ`),
+  `com.notesmaker/js/main.js` (`CURRENT_VERSION`, shown by the release
+  button's tooltip), `com.notesmaker/index.html` cache-busters (`?v=XYZ`),
   the README version badge, and `docs/SPEC.md`.
 
 ## Testing
@@ -59,7 +59,7 @@ To re-install after changes, run the install script again (it overwrites).
 - Manual checklist in [docs/TESTING.md](docs/TESTING.md) — §7 in a dev
   browser, §0–§6 inside Premiere (the host-dialog and real-filesystem
   paths can only be verified there).
-- `node --check com.cepnotes/js/main.js` must pass; the XML files must be
+- `node --check com.notesmaker/js/main.js` must pass; the XML files must be
   well-formed; `scripts\build-zxp.ps1` must produce a verifiable `.zxp`.
 
 ## Security

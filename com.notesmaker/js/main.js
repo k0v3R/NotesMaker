@@ -1,5 +1,5 @@
 /*
-  Cep Notes — panel logic (vanilla ES2017, no external dependencies).
+  Notes Maker — panel logic (vanilla ES2017, no external dependencies).
 
   A plain-text notepad inside Premiere Pro: open, create, edit and save
   text files on disk without leaving the editing UI. File access goes
@@ -17,7 +17,7 @@
 
   // ---------------------------------------------------------------- constants
 
-  var STORAGE_PREFIX = 'cepnotes.';
+  var STORAGE_PREFIX = 'notesmaker.';
   var RECENTS_MAX = 10;              // unpinned entries kept (pinned never pruned)
   var MAX_FILE_BYTES = 4 * 1024 * 1024;
   var UNTITLED_NAME = 'Untitled';
@@ -27,7 +27,7 @@
      version — tests/static-checks.py enforces it. */
   var CURRENT_VERSION = '0.2.8';
   var AUTHOR_URL = 'https://github.com/k0v3R';
-  var RELEASES_URL = 'https://github.com/k0v3R/CepNotes/releases';
+  var RELEASES_URL = 'https://github.com/k0v3R/NotesMaker/releases';
 
   var FONT_MIN = 10;                 // editor font size range, px
   var FONT_MAX = 32;
@@ -307,7 +307,7 @@
      or it sits on another device (EXDEV) — the pre-0.2.7 in-place write
      runs instead. The temp file is removed on every failure path. */
   function writeAtomic(path, buffer, effective, cb) {
-    var tmp = path + '.cepnotes-tmp';
+    var tmp = path + '.notesmaker-tmp';
     nodeFs.writeFile(tmp, buffer, function (tmpErr) {
       if (tmpErr) { cb(mapNodeError(tmpErr, path), null); return; }
       nodeFs.rename(tmp, path, function (renameErr) {
@@ -375,15 +375,15 @@
       if (nodeDefaultDir) { return nodeDefaultDir; }
       var home = null;
       try { home = (nodeOs && typeof nodeOs.homedir === 'function') ? nodeOs.homedir() : null; } catch (e) { home = null; }
-      nodeDefaultDir = home ? nodePath.join(home, 'Documents', 'CepNotes')
-                            : 'C:\\Users\\Public\\Documents\\CepNotes';
+      nodeDefaultDir = home ? nodePath.join(home, 'Documents', 'NotesMaker')
+                            : 'C:\\Users\\Public\\Documents\\NotesMaker';
       return nodeDefaultDir;
     }
   };
 
   /* Dev-browser demo filesystem: path → text in localStorage. Seeded once
      so the start page has clickable files; never used inside Premiere. */
-  var DEMO_DEFAULT_DIR = 'C:\\Users\\Demo\\Documents\\CepNotes';
+  var DEMO_DEFAULT_DIR = 'C:\\Users\\Demo\\Documents\\NotesMaker';
   var DEMO_SEED = [
     {
       name: 'shoot-notes.txt',
@@ -509,7 +509,7 @@
   function pathKey(p) { return String(p || '').toLowerCase(); }
 
   /* Relative paths resolve against the notes folder; a bare file name is
-     therefore enough to open/save inside Documents\CepNotes. */
+     therefore enough to open/save inside Documents\NotesMaker. */
   function resolvePath(raw) {
     var s = normalizeSlashes(cleanPathInput(raw));
     if (!s) { return s; }
@@ -1532,7 +1532,7 @@
     applyWrap();
     showHome();
 
-    btnRelease.title = 'Cep Notes v' + CURRENT_VERSION;
+    btnRelease.title = 'Notes Maker v' + CURRENT_VERSION;
 
     /* Toolbar buttons are inert while a modal sheet is open: the CSS
        pointer-events rule blocks real clicks, these guards also block

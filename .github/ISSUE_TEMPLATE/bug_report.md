@@ -1,6 +1,6 @@
 ---
 name: Bug report
-about: Something in Cep Notes behaves wrongly
+about: Something in Notes Maker behaves wrongly
 title: ""
 labels: bug
 ---
@@ -18,7 +18,7 @@ labels: bug
 **Environment**
 
 - Premiere Pro version:
-- Panel version (hover the tag button on the start page — "Cep Notes vX.Y.Z"):
+- Panel version (hover the tag button on the start page — "Notes Maker vX.Y.Z"):
 - Windows version:
 
 **Notes**

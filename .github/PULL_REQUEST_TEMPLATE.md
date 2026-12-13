@@ -4,7 +4,7 @@
 
 ## Checklist
 
-- [ ] `node --check com.cepnotes/js/main.js` passes; no `?.` / `??` introduced
+- [ ] `node --check com.notesmaker/js/main.js` passes; no `?.` / `??` introduced
 - [ ] Exercised in a dev browser (TESTING.md §7) and/or inside Premiere (§0–§6)
 - [ ] `docs/SPEC.md` updated if behavior changed
 - [ ] `CHANGELOG.md` entry added under `[Unreleased]`

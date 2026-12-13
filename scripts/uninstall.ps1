@@ -1,11 +1,11 @@
-# Uninstalls the Cep Notes extension (Windows).
+# Uninstalls the Notes Maker extension (Windows).
 # Usage:  powershell -ExecutionPolicy Bypass -File scripts\uninstall.ps1
 
 $ErrorActionPreference = 'Stop'
 
 $appData = [Environment]::GetFolderPath('ApplicationData')
 $cepRoot = Join-Path $appData 'Adobe\CEP\extensions'
-$dst = Join-Path $cepRoot 'com.cepnotes'
+$dst = Join-Path $cepRoot 'com.notesmaker'
 
 if (Test-Path $dst) {
     Remove-Item $dst -Recurse -Force

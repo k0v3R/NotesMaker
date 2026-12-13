@@ -1,4 +1,4 @@
-# Architecture — Cep Notes
+# Architecture — Notes Maker
 
 How the panel is put together and why. Decision *rationale* lives in the
 [ADRs](adr/); this document describes the resulting structure.
@@ -39,14 +39,14 @@ Premiere Pro
 ## 2. Extension anatomy
 
 ### 2.1 `CSXS/manifest.xml`
-Registers the panel: bundle `com.cepnotes`, one panel extension
-`com.cepnotes.panel`, host `PPRO [14.4, 99.9]`, CSXS manifest version 5.0
+Registers the panel: bundle `com.notesmaker`, one panel extension
+`com.notesmaker.panel`, host `PPRO [14.4, 99.9]`, CSXS manifest version 5.0
 with `RequiredRuntime` 6.0 (understood by every CEP ≥ 6, so one manifest
 covers all target hosts). The only CEF flag is `--enable-nodejs`.
 
 ### 2.2 `.debug`
 Maps the extension to a Chrome DevTools remote-debugging port
-(`PPRO → 8099`, chosen to sit next to Docs Viewer's 8098). Remote debugging
+(`PPRO → 8099`). Remote debugging
 takes effect when the host runs with debug mode enabled
 (`PlayerDebugMode`, see [INSTALL.md](INSTALL.md#6-debug-mode)); opening
 `http://localhost:8099` in Chrome inspects the live panel.
@@ -167,11 +167,11 @@ All state is in the extension's CEP localStorage profile (per-user, on disk):
 
 | Key | Content |
 |---|---|
-| `cepnotes.files` | JSON array of `{ path, name, pinned, openedAt }`; pinned first, most-recent rest, unpinned capped at 10 |
-| `cepnotes.lastFile` | path of the file to resume on panel open (cleared by ×/close and by creating an untitled note) |
-| `cepnotes.appearance` | editor settings `{ theme, font, fontSize, lineHeight, showStatus }`, defaults `{ dark, sans, 12, 1.5, true }` |
-| `cepnotes.wrap` | word-wrap boolean (default on) |
-| `cepnotes.demoFiles`, `cepnotes.demoSeeded` | dev-browser demo filesystem only (never set in Premiere) |
+| `notesmaker.files` | JSON array of `{ path, name, pinned, openedAt }`; pinned first, most-recent rest, unpinned capped at 10 |
+| `notesmaker.lastFile` | path of the file to resume on panel open (cleared by ×/close and by creating an untitled note) |
+| `notesmaker.appearance` | editor settings `{ theme, font, fontSize, lineHeight, showStatus }`, defaults `{ dark, sans, 12, 1.5, true }` |
+| `notesmaker.wrap` | word-wrap boolean (default on) |
+| `notesmaker.demoFiles`, `notesmaker.demoSeeded` | dev-browser demo filesystem only (never set in Premiere) |
 
 Network activity: **none.** The panel itself makes no requests of any
 kind (the release popover's two links open in the default browser when
@@ -179,16 +179,16 @@ clicked). Everything is local files and this localStorage state.
 
 ## 6. Distribution model
 
-Two paths (following the Docs Viewer layout), both from the same source:
+Two paths, both from the same source:
 
-1. **Debug install** — `scripts/install.ps1` copies `com.cepnotes/` to
-   `%APPDATA%\Adobe\CEP\extensions\com.cepnotes` (folder name = extension
+1. **Debug install** — `scripts/install.ps1` copies `com.notesmaker/` to
+   `%APPDATA%\Adobe\CEP\extensions\com.notesmaker` (folder name = extension
    ID) and sets `PlayerDebugMode=1` (HKCU, CSXS 9–14), the standard way to
    run personal unsigned panels.
 2. **ZXP** — `scripts/build-zxp.ps1` signs a `%TEMP%` staging copy of
-   `com.cepnotes/` (the `.debug` file stays out of the package, and the
+   `com.notesmaker/` (the `.debug` file stays out of the package, and the
    signer's leftovers land in the staging copy, not the repository) into a
-   `dist\CepNotes-<version>.zxp` with Adobe's ZXPSignCmd (auto-downloaded
+   `dist\NotesMaker-<version>.zxp` with Adobe's ZXPSignCmd (auto-downloaded
    from a pinned commit, self-signed cert cached in `%TEMP%`) for machines
    where debug mode is not an option.
 
@@ -203,6 +203,6 @@ Two paths (following the Docs Viewer layout), both from the same source:
 - `fs.mkdir(..., {recursive:true})` and `fs.rename` are supported by the
   embedded Node versions (12/15/17) this panel targets.
 - Windows-shaped assumptions are explicit: backslash paths, drive letters,
-  `Documents\CepNotes` default folder, `cmd /c start` for the default
+  `Documents\NotesMaker` default folder, `cmd /c start` for the default
   editor. The panel code would run on macOS only after path/command
   adaptation; the scripts are PowerShell regardless.

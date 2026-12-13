@@ -1,6 +1,6 @@
 ---
 name: Feature request
-about: An idea for Cep Notes
+about: An idea for Notes Maker
 title: ""
 labels: enhancement
 ---

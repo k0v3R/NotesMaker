@@ -1,4 +1,4 @@
-# Installation & Packaging — Cep Notes
+# Installation & Packaging — Notes Maker
 
 ## 1. Requirements
 
@@ -18,7 +18,7 @@ powershell -ExecutionPolicy Bypass -File scripts\install.ps1
 
 What it does:
 
-1. Replaces `%APPDATA%\Adobe\CEP\extensions\com.cepnotes` with a fresh copy
+1. Replaces `%APPDATA%\Adobe\CEP\extensions\com.notesmaker` with a fresh copy
    of the extension (`CSXS/`, `index.html`, `css/`, `js/`, `.debug`) — the
    folder is named after the extension ID, per CEP convention; a previous
    copy is removed first, so no stale files linger.
@@ -27,7 +27,7 @@ What it does:
    unsigned extensions to load.
 
 Then **restart Premiere Pro** and open the panel:
-**Window → Extensions → Cep Notes**.
+**Window → Extensions → Notes Maker**.
 
 To re-install after pulling changes, just run the script again — it
 overwrites. To remove the panel:
@@ -47,11 +47,11 @@ text files — manual removal shown in §3.2).
 Any of these locations works; the per-user one needs no admin rights:
 
 ```
-%APPDATA%\Adobe\CEP\extensions\com.cepnotes\    (per-user, recommended)
-C:\Program Files (x86)\Common Files\Adobe\CEP\extensions\com.cepnotes\   (all users)
+%APPDATA%\Adobe\CEP\extensions\com.notesmaker\    (per-user, recommended)
+C:\Program Files (x86)\Common Files\Adobe\CEP\extensions\com.notesmaker\   (all users)
 ```
 
-Copy `CSXS/`, `index.html`, `css/`, `js/`, `.debug` from `com.cepnotes/`
+Copy `CSXS/`, `index.html`, `css/`, `js/`, `.debug` from `com.notesmaker/`
 into that folder (if a ZXP was built in this tree, skip the `META-INF/` and
 `mimetype` leftovers the signer writes into the source folder).
 
@@ -87,12 +87,12 @@ The script:
 
 1. Downloads Adobe `ZXPSignCmd` (4.1.103, win64) to `%TEMP%` on the first run.
 2. Creates a self-signed certificate once (`%TEMP%\cn-signing.p12`,
-   password `cepnotes-2026` by default — override with
+   password `notesmaker-2026` by default — override with
    `-CertPassword <pw>`).
-3. Signs a staging copy of `com.cepnotes/` (`.debug` excluded — the
+3. Signs a staging copy of `com.notesmaker/` (`.debug` excluded — the
    remote-debug port mapping never ships; `LICENSE` and `NOTICE` are
    copied in — the license must travel with the package) into
-   `dist\CepNotes-<version>.zxp`
+   `dist\NotesMaker-<version>.zxp`
    and verifies the signature with `-verify`; a signing or verification
    failure fails the build.
 
@@ -110,7 +110,7 @@ step fails, and a self-signed personal cert does not need one.
 ### 4.2 Install the ZXP
 
 Options on a target machine:
-- **ExManCmd** (Adobe Extension Manager command line): `ExManCmd.exe /install dist\CepNotes-<version>.zxp`
+- **ExManCmd** (Adobe Extension Manager command line): `ExManCmd.exe /install dist\NotesMaker-<version>.zxp`
 - Any third-party ZXP installer (e.g. Anastasiy's Extension Manager)
 - Manual: a `.zxp` is a ZIP — for personal debug installs §2 is simpler.
 
@@ -127,8 +127,8 @@ certificate and re-run the same script — nothing else changes.
 | Panel not in Window → Extensions | Restart PPRO after install; check the folder was copied to the right `extensions\` dir; check `PlayerDebugMode` under the CSXS version your PPRO uses |
 | Panel shows blank/white | Open `http://localhost:8099` in Chrome (`.debug` port) and check the console |
 | Browse/Save-as native dialog does not appear | The panel falls back to a path-entry sheet — type the full path there; also verify in DevTools console that `window.cep_node` and `CSInterface` exist |
-| "File not found" for a file that exists | Use the full path with drive letter (bare names resolve to `%USERPROFILE%\Documents\CepNotes`); check the extension is in the plain-text allow-list |
-| Save fails with access denied | The folder/file is read-only or locked by another app; save-as to a writable path (`Documents\CepNotes` always works) |
+| "File not found" for a file that exists | Use the full path with drive letter (bare names resolve to `%USERPROFILE%\Documents\NotesMaker`); check the extension is in the plain-text allow-list |
+| Save fails with access denied | The folder/file is read-only or locked by another app; save-as to a writable path (`Documents\NotesMaker` always works) |
 | Cyrillic text garbled | Legacy Windows-1251 should decode automatically — if not, the file is probably UTF-8 and the editor shows what is on disk; check the bottom-bar status tooltip (left of Aa) |
 
 ## 6. Debug mode
@@ -136,10 +136,9 @@ certificate and re-run the same script — nothing else changes.
 `PlayerDebugMode` does two things, both standard for CEP development:
 allows **unsigned** extensions to load, and activates the `.debug` file so the
 panel can be inspected from a desktop Chrome via `http://localhost:8099`
-(DevTools work on the panel exactly as on a normal page). Port 8099 sits
-next to Docs Viewer's 8098 so both panels can be debugged side by side.
+(DevTools work on the panel exactly as on a normal page).
 
 Outside Premiere, the panel also runs in a plain browser
-(`com.cepnotes/index.html` via any static server): file access falls back
+(`com.notesmaker/index.html` via any static server): file access falls back
 to a localStorage demo filesystem seeded with sample notes — sufficient to
 exercise the entire UI (see [TESTING.md](TESTING.md)).

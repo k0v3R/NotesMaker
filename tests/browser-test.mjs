@@ -1,9 +1,9 @@
 /*
-  Browser UI test (dev-browser demo mode): serves com.cepnotes/ over local
+  Browser UI test (dev-browser demo mode): serves com.notesmaker/ over local
   HTTP, drives headless Edge/Chrome via CDP, exercises the whole panel
   against the localStorage demo filesystem, and refreshes
   docs/screenshots/. Needs Node >= 22 (global WebSocket) and Edge or Chrome
-  installed (override with CEPNOTES_BROWSER=/path/to/browser). Run:
+  installed (override with NOTESMAKER_BROWSER=/path/to/browser). Run:
     node tests\browser-test.mjs
 */
 import http from 'node:http';
@@ -14,9 +14,9 @@ import { spawn } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
-const EXT = path.join(ROOT, 'com.cepnotes');
+const EXT = path.join(ROOT, 'com.notesmaker');
 const BROWSER_CANDIDATES = [
-  process.env.CEPNOTES_BROWSER,
+  process.env.NOTESMAKER_BROWSER,
   'C:\\Program Files (x86)\\Microsoft\\Edge\\Application\\msedge.exe',
   'C:\\Program Files\\Microsoft\\Edge\\Application\\msedge.exe',
   'C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe',
@@ -25,7 +25,7 @@ const BROWSER_CANDIDATES = [
 ].filter(Boolean);
 const BROWSER = BROWSER_CANDIDATES.find(p => fs.existsSync(p));
 if (!BROWSER) {
-  console.error('No Edge/Chrome found. Set CEPNOTES_BROWSER to the executable path.');
+  console.error('No Edge/Chrome found. Set NOTESMAKER_BROWSER to the executable path.');
   process.exit(2);
 }
 const PORT = 8097;
@@ -126,7 +126,7 @@ try {
   check('page loaded, start page visible', await ev(`!document.getElementById('home').classList.contains('hidden')`));
   check('no address row / path input / hint on start page', await ev(`document.getElementById('address') === null && document.getElementById('btn-go') === null && document.getElementById('address-row') === null && !document.querySelector('.home-hint')`));
   check('bottom bar on start page: New/Open left, release right, editor buttons hidden', await ev(`(() => { const cr = document.getElementById('controls-row'); const nw = document.getElementById('btn-new').getBoundingClientRect(); const op = document.getElementById('btn-open').getBoundingClientRect(); const rel = document.getElementById('btn-release').getBoundingClientRect(); return !cr.classList.contains('hidden') && nw.right <= op.left + 1 && document.getElementById('btn-save').classList.contains('hidden') && document.getElementById('btn-appearance').classList.contains('hidden') && rel.right > window.innerWidth - 40; })()`));
-  check('release button tooltip shows the running version', /Cep Notes v\d+\.\d+\.\d+/.test(await ev(`document.getElementById('btn-release').title`)));
+  check('release button tooltip shows the running version', /Notes Maker v\d+\.\d+\.\d+/.test(await ev(`document.getElementById('btn-release').title`)));
   check('no empty-state text while seeded files exist', await ev(`!document.querySelector('.home-empty')`));
   const rows = await ev(`document.querySelectorAll('.file-row').length`);
   check('3 seeded files listed', rows === 3, rows);
@@ -173,7 +173,7 @@ try {
   check('notice pinned directly above the bottom bar', await ev(`(() => { const n = document.getElementById('notice'); const cs = getComputedStyle(n); const nr = n.getBoundingClientRect(); const cr = document.getElementById('controls-row').getBoundingClientRect(); const vr = document.getElementById('viewport').getBoundingClientRect(); return cs.position === 'absolute' && Math.abs(nr.bottom - cr.top) < 2 && Math.abs(nr.bottom - vr.bottom) < 2 && n.parentElement === document.getElementById('viewport'); })()`));
   await sleep(3400);
   check('notice auto-hides after ~3 seconds', await ev(`document.getElementById('notice').classList.contains('hidden')`));
-  const savedDemo = await ev(`(JSON.parse(localStorage.getItem('cepnotes.demoFiles')||'{}'))['c:\\\\users\\\\demo\\\\documents\\\\cepnotes\\\\shoot-notes.txt']`);
+  const savedDemo = await ev(`(JSON.parse(localStorage.getItem('notesmaker.demoFiles')||'{}'))['c:\\\\users\\\\demo\\\\documents\\\\notesmaker\\\\shoot-notes.txt']`);
   check('demo fs persisted edited text', typeof savedDemo === 'string' && savedDemo.includes('Edited line.'), savedDemo && savedDemo.slice(-30));
 
   // font size controls live in the Aa popover now, not the bottom bar
@@ -218,9 +218,9 @@ try {
   // Status Bar toggle off: whole bottom-bar status hides; on: returns with |
   await ev(`document.getElementById('btn-show-status').click()`);
   check('Status Bar off hides the bottom-bar status', await ev(`document.getElementById('doc-status').classList.contains('hidden')`));
-  check('showStatus=false persisted in appearance', (await ev(`JSON.parse(localStorage.getItem('cepnotes.appearance')||'{}').showStatus`)) === false);
+  check('showStatus=false persisted in appearance', (await ev(`JSON.parse(localStorage.getItem('notesmaker.appearance')||'{}').showStatus`)) === false);
   await ev(`document.getElementById('btn-show-status').click()`);
-  check('showStatus=true persisted back', (await ev(`JSON.parse(localStorage.getItem('cepnotes.appearance')||'{}').showStatus`)) === true);
+  check('showStatus=true persisted back', (await ev(`JSON.parse(localStorage.getItem('notesmaker.appearance')||'{}').showStatus`)) === true);
   check('Status Bar on brings back Ln/Col | chars', await ev(`!document.getElementById('doc-status').classList.contains('hidden')`) && /Ln \d+, Col \d+ \| \d+ chars/.test(await ev(`document.getElementById('doc-status').textContent`)));
   await ev(`document.dispatchEvent(new KeyboardEvent('keydown', {key:'Escape', bubbles:true, cancelable:true}))`);
   check('Escape closes popover after toggles', await ev(`document.getElementById('appearance-pop').classList.contains('hidden')`));
@@ -237,12 +237,12 @@ try {
   check('save-as modal opens for untitled', await ev(`!document.getElementById('modal-path').classList.contains('hidden')`));
   check('toolbar inert while the path sheet is open (New cannot steal the flow)', await ev(`(() => { document.getElementById('btn-new').click(); return !document.getElementById('modal-path').classList.contains('hidden') && document.getElementById('modal-confirm').classList.contains('hidden'); })()`));
   const suggested = await ev(`document.getElementById('path-input').value`);
-  check('save-as suggests Untitled.txt in notes folder', /Untitled\.txt$/.test(suggested) && /CepNotes/.test(suggested), suggested);
-  await ev(`(() => { document.getElementById('path-input').value = 'C:\\\\Users\\\\Demo\\\\Documents\\\\CepNotes\\\\todo.txt'; })()`);
+  check('save-as suggests Untitled.txt in notes folder', /Untitled\.txt$/.test(suggested) && /NotesMaker/.test(suggested), suggested);
+  await ev(`(() => { document.getElementById('path-input').value = 'C:\\\\Users\\\\Demo\\\\Documents\\\\NotesMaker\\\\todo.txt'; })()`);
   await ev(`document.getElementById('btn-path-apply').click()`);
   await sleep(300);
   check('saved as todo.txt', (await ev(`document.getElementById('doc-title').textContent`)) === 'todo.txt');
-  check('todo.txt in demo fs', await ev(`!!JSON.parse(localStorage.getItem('cepnotes.demoFiles')||'{}')['c:\\\\users\\\\demo\\\\documents\\\\cepnotes\\\\todo.txt']`));
+  check('todo.txt in demo fs', await ev(`!!JSON.parse(localStorage.getItem('notesmaker.demoFiles')||'{}')['c:\\\\users\\\\demo\\\\documents\\\\notesmaker\\\\todo.txt']`));
 
   // dirty close guard -> discard -> home
   await ev(`(() => { const e = document.getElementById('editor'); e.value += '!'; e.dispatchEvent(new Event('input', {bubbles:true})); })()`);
@@ -276,7 +276,7 @@ try {
   await sleep(150);
   await ev(`document.getElementById('btn-confirm-discard').click()`);
   await sleep(150);
-  await openViaPathModal('C:\\Users\\Demo\\Documents\\CepNotes\\todo.txt');
+  await openViaPathModal('C:\\Users\\Demo\\Documents\\NotesMaker\\todo.txt');
   await ev(`(() => { const e = document.getElementById('editor'); e.value += '!'; e.dispatchEvent(new Event('input', {bubbles:true})); })()`);
   await ev(`document.getElementById('btn-save').click()`);
   await sleep(300);
@@ -293,7 +293,7 @@ try {
   check('still on home after reject', await ev(`!document.getElementById('home').classList.contains('hidden')`));
 
   // missing file notice (via the path sheet)
-  await openViaPathModal('C:\\Users\\Demo\\Documents\\CepNotes\\missing.txt');
+  await openViaPathModal('C:\\Users\\Demo\\Documents\\NotesMaker\\missing.txt');
   check('missing file notice', /not found/i.test(await ev(`document.getElementById('notice').textContent`)));
 
   // open by relative name (notes folder) via the path sheet
@@ -304,14 +304,14 @@ try {
   // back home clean; a quoted path unwraps and opens
   await ev(`document.getElementById('btn-close-doc').click()`);
   await sleep(200);
-  await openViaPathModal('"C:\\Users\\Demo\\Documents\\CepNotes\\ideas.md"');
+  await openViaPathModal('"C:\\Users\\Demo\\Documents\\NotesMaker\\ideas.md"');
   check('quoted path opens', (await ev(`document.getElementById('doc-title').textContent`)) === 'ideas.md');
   await ev(`document.getElementById('btn-close-doc').click()`);
   await sleep(200);
 
   // a long file opens at the very top (caret at start, no end-scroll)
-  await ev(`(() => { const m = JSON.parse(localStorage.getItem('cepnotes.demoFiles') || '{}'); m['c:\\\\users\\\\demo\\\\documents\\\\cepnotes\\\\long.txt'] = new Array(301).join('a long line of text for scrolling\\n'); localStorage.setItem('cepnotes.demoFiles', JSON.stringify(m)); })()`);
-  await openViaPathModal('C:\\Users\\Demo\\Documents\\CepNotes\\long.txt');
+  await ev(`(() => { const m = JSON.parse(localStorage.getItem('notesmaker.demoFiles') || '{}'); m['c:\\\\users\\\\demo\\\\documents\\\\notesmaker\\\\long.txt'] = new Array(301).join('a long line of text for scrolling\\n'); localStorage.setItem('notesmaker.demoFiles', JSON.stringify(m)); })()`);
+  await openViaPathModal('C:\\Users\\Demo\\Documents\\NotesMaker\\long.txt');
   await sleep(200);
   check('long file opens scrolled to the top with caret at start', await ev(`(() => { const e = document.getElementById('editor'); return e.scrollTop === 0 && e.scrollLeft === 0 && e.selectionStart === 0; })()`), await ev(`document.getElementById('editor').scrollTop + '/' + document.getElementById('editor').selectionStart`));
   await ev(`document.getElementById('btn-close-doc').click()`);
@@ -321,7 +321,7 @@ try {
   await sleep(200);
   await ev(`(() => { const rows = document.querySelectorAll('.file-row'); for (const r of rows) { if (r.querySelector('.row-title').textContent === 'voiceover.srt') r.querySelectorAll('.row-btn')[1].click(); } })()`);
   await sleep(200);
-  const pinnedNames = await ev(`JSON.parse(localStorage.getItem('cepnotes.files')||'[]').filter(f=>f.pinned).map(f=>f.name).join(',')`);
+  const pinnedNames = await ev(`JSON.parse(localStorage.getItem('notesmaker.files')||'[]').filter(f=>f.pinned).map(f=>f.name).join(',')`);
   check('pin persists in store', pinnedNames.includes('voiceover.srt') && pinnedNames.includes('shoot-notes.txt'), pinnedNames);
 
   // Narrow panel: the file NAME keeps priority, the path yields/hides first
@@ -362,7 +362,7 @@ try {
   check('Tab insertion is undoable (native undo stack kept)', (await ev(`document.getElementById('editor').value`)) === 'x');
 
   // Empty start page: empty-state block (title + formats) centered; gone when files exist (checked above)
-  await ev(`localStorage.removeItem('cepnotes.files'); localStorage.removeItem('cepnotes.lastFile');`);
+  await ev(`localStorage.removeItem('notesmaker.files'); localStorage.removeItem('notesmaker.lastFile');`);
   await send('Page.reload');
   for (let i = 0; i < 40; i++) { if ((await ev('document.readyState').catch(() => null)) === 'complete') break; await sleep(250); }
   await sleep(500);
@@ -378,7 +378,7 @@ try {
   await ev(`document.getElementById('btn-author').click()`);
   check('k0v3R button opens the author profile', String(await ev(`window.__opened`)) === 'https://github.com/k0v3R');
   await ev(`document.getElementById('btn-releases').click()`);
-  check('Releases button opens the releases page', String(await ev(`window.__opened`)) === 'https://github.com/k0v3R/CepNotes/releases');
+  check('Releases button opens the releases page', String(await ev(`window.__opened`)) === 'https://github.com/k0v3R/NotesMaker/releases');
   await ev(`document.dispatchEvent(new KeyboardEvent('keydown', {key:'Escape', bubbles:true, cancelable:true}))`);
   check('Escape closes release popover', await ev(`document.getElementById('release-pop').classList.contains('hidden')`));
 

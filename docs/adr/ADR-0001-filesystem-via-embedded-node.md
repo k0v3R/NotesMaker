@@ -42,7 +42,7 @@ exists.
   explains itself instead of failing silently.
 - **Every path funnels through one validator** before any byte is read:
   slash normalization, relative paths resolved against the notes folder
-  (`%USERPROFILE%\Documents\CepNotes`), quote/control-character rejection,
+  (`%USERPROFILE%\Documents\NotesMaker`), quote/control-character rejection,
   and a plain-text extension allow-list (plus extension-less files).
   Stored recents are re-validated through the same function on every
   read. A 4 MB size cap and a folder check happen at `stat` time, before
@@ -64,7 +64,7 @@ exists.
   real-disk paths are host-only) — which also means the panel can be
   screenshot-verified without launching Premiere.
 - Cost: the demo backend is extra code that production never runs, and
-  Windows-shaped paths (`Documents\CepNotes`, `cmd /c start`) are baked
+  Windows-shaped paths (`Documents\NotesMaker`, `cmd /c start`) are baked
   into the Node backend. Both are deliberate: developing blind inside
   Premiere is worse, and the target platform is Windows-only anyway (see
   ARCHITECTURE §7).

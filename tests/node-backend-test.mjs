@@ -1,12 +1,12 @@
 /*
-  Node-backend test: serves com.cepnotes/ and injects a cep_node shim
+  Node-backend test: serves com.notesmaker/ and injects a cep_node shim
   (callback-style fake fs over a Map, Buffer/TextEncoder helpers) BEFORE
   the panel loads, so the real Node backend branch runs end-to-end in a
   dev browser: encodings (UTF-8 BOM, Windows-1251, UTF-16LE), EOL
   round-trips, size/binary/folder rejections, save-as fallbacks and the
   overwrite confirmation. Needs Node >= 22 (global WebSocket) and Edge or
   Chrome installed
-  (override with CEPNOTES_BROWSER=/path/to/browser). Run:
+  (override with NOTESMAKER_BROWSER=/path/to/browser). Run:
     node tests\node-backend-test.mjs
 */
 import http from 'node:http';
@@ -17,9 +17,9 @@ import { spawn } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
-const EXT = path.join(ROOT, 'com.cepnotes');
+const EXT = path.join(ROOT, 'com.notesmaker');
 const BROWSER_CANDIDATES = [
-  process.env.CEPNOTES_BROWSER,
+  process.env.NOTESMAKER_BROWSER,
   'C:\\Program Files (x86)\\Microsoft\\Edge\\Application\\msedge.exe',
   'C:\\Program Files\\Microsoft\\Edge\\Application\\msedge.exe',
   'C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe',
@@ -28,13 +28,13 @@ const BROWSER_CANDIDATES = [
 ].filter(Boolean);
 const BROWSER = BROWSER_CANDIDATES.find(p => fs.existsSync(p));
 if (!BROWSER) {
-  console.error('No Edge/Chrome found. Set CEPNOTES_BROWSER to the executable path.');
+  console.error('No Edge/Chrome found. Set NOTESMAKER_BROWSER to the executable path.');
   process.exit(2);
 }
 // Ports are overridable: a live panel's CEPHtmlEngine can occupy the
-// defaults (run e.g. CEPNOTES_TEST_PORT=8090 node tests/node-backend-test.mjs).
-const PORT = Number(process.env.CEPNOTES_TEST_PORT) || 8098;
-const CDP = Number(process.env.CEPNOTES_TEST_CDP) || 9334;
+// defaults (run e.g. NOTESMAKER_TEST_PORT=8090 node tests/node-backend-test.mjs).
+const PORT = Number(process.env.NOTESMAKER_TEST_PORT) || 8098;
+const CDP = Number(process.env.NOTESMAKER_TEST_CDP) || 9334;
 const MIME = { '.html': 'text/html', '.css': 'text/css', '.js': 'text/javascript' };
 const server = http.createServer((req, res) => {
   const p = decodeURIComponent(req.url.split('?')[0]);
@@ -284,7 +284,7 @@ try {
   await ev(`document.getElementById('btn-save').click()`);
   await sleep(300);
   check('atomic save: saved notice', /Saved atomic.txt/.test(await ev(`document.getElementById('notice').textContent`)), await ev(`document.getElementById('notice').textContent`));
-  check('atomic save: no temp file left behind', (await ev(`__hasKey('C:\\\\Users\\\\Test\\\\atomic.txt.cepnotes-tmp')`)) === false);
+  check('atomic save: no temp file left behind', (await ev(`__hasKey('C:\\\\Users\\\\Test\\\\atomic.txt.notesmaker-tmp')`)) === false);
   const atomicBytes = await ev(`__getBytes('C:\\\\Users\\\\Test\\\\atomic.txt')`);
   check('atomic save: target bytes correct (CRLF restored)', Buffer.from(atomicBytes).toString('utf8') === 'after', Buffer.from(atomicBytes).toString('utf8'));
   await ev(`document.getElementById('btn-close-doc').click()`);
@@ -298,7 +298,7 @@ try {
   await ev(`document.getElementById('btn-save').click()`);
   await sleep(300);
   check('rename refused: save still succeeds via in-place fallback', /Saved locked.txt/.test(await ev(`document.getElementById('notice').textContent`)), await ev(`document.getElementById('notice').textContent`));
-  check('rename refused: temp file cleaned up', (await ev(`__hasKey('C:\\\\Users\\\\Test\\\\locked.txt.cepnotes-tmp')`)) === false);
+  check('rename refused: temp file cleaned up', (await ev(`__hasKey('C:\\\\Users\\\\Test\\\\locked.txt.notesmaker-tmp')`)) === false);
   const lockBytes = await ev(`__getBytes('C:\\\\Users\\\\Test\\\\locked.txt')`);
   check('rename refused: bytes written in place', Buffer.from(lockBytes).toString('utf8') === 'v2', Buffer.from(lockBytes).toString('utf8'));
   await ev(`window.__failRename = null`);
@@ -325,7 +325,7 @@ try {
   await sleep(900);
   check('deferred proceed ran once the write settled (back home)', await ev(`!document.getElementById('home').classList.contains('hidden')`));
   const slowBytes = await ev(`__getBytes('C:\\\\Users\\\\Test\\\\slow-save.txt')`);
-  check('deferred flow wrote the file exactly once, no temp left', Buffer.from(slowBytes).toString('utf8') === 'x2' && (await ev(`__hasKey('C:\\\\Users\\\\Test\\\\slow-save.txt.cepnotes-tmp')`)) === false, Buffer.from(slowBytes).toString('utf8'));
+  check('deferred flow wrote the file exactly once, no temp left', Buffer.from(slowBytes).toString('utf8') === 'x2' && (await ev(`__hasKey('C:\\\\Users\\\\Test\\\\slow-save.txt.notesmaker-tmp')`)) === false, Buffer.from(slowBytes).toString('utf8'));
   await ev(`window.__delayRename = 0`);
 
   // ---- a slow read cannot clobber a newer document

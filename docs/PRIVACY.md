@@ -1,4 +1,4 @@
-# Privacy — Cep Notes
+# Privacy — Notes Maker
 
 Short version: **the panel makes no network requests at all.** There are no
 accounts, no analytics, no telemetry, no crash reporting, and nothing to
@@ -12,7 +12,7 @@ opt out of.
   Plain-text extensions only (allow-list in [SPEC.md](SPEC.md) §3.1),
   4 MB maximum, binary-looking content refused.
 - **Its own local state** (below), stored in the extension's CEP profile
-  (`localStorage` for `com.cepnotes`) on this machine. It never leaves the
+  (`localStorage` for `com.notesmaker`) on this machine. It never leaves the
   machine: no sync, no upload.
 - **Two outbound links, only when clicked**: the release popover's
   *k0v3R* and *Releases* buttons open GitHub pages in your default
@@ -23,11 +23,11 @@ opt out of.
 
 | Key | Content |
 |---|---|
-| `cepnotes.files` | Recent files: path, name, pinned flag, opened timestamp (last 10 unpinned + all pinned) |
-| `cepnotes.lastFile` | Path of the file to resume on panel open |
-| `cepnotes.appearance` | Editor theme/font/size/line-spacing and status-toggle settings |
-| `cepnotes.wrap` | Word-wrap on/off |
-| `cepnotes.demoFiles`, `cepnotes.demoSeeded` | **Dev browser only** — the demo filesystem used when the panel runs outside Premiere (never set inside Premiere) |
+| `notesmaker.files` | Recent files: path, name, pinned flag, opened timestamp (last 10 unpinned + all pinned) |
+| `notesmaker.lastFile` | Path of the file to resume on panel open |
+| `notesmaker.appearance` | Editor theme/font/size/line-spacing and status-toggle settings |
+| `notesmaker.wrap` | Word-wrap on/off |
+| `notesmaker.demoFiles`, `notesmaker.demoSeeded` | **Dev browser only** — the demo filesystem used when the panel runs outside Premiere (never set inside Premiere) |
 
 ## What is *not* collected
 

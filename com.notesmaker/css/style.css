@@ -1,5 +1,5 @@
 /*
-  Cep Notes panel styles.
+  Notes Maker panel styles.
   Palette is driven by CSS custom properties and re-skinned at runtime by
   js/main.js (applyHostTheme()) to match the host theme. Chrome surfaces
   share ONE background (the host panel color); the editor area carries its
