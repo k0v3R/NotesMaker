@@ -5,13 +5,13 @@
   See docs/SPEC.md and docs/ARCHITECTURE.md for the design behind this manifest.
 -->
 <ExtensionManifest ExtensionBundleId="com.cepnotes"
-                   ExtensionBundleVersion="0.2.7"
+                   ExtensionBundleVersion="0.2.8"
                    ExtensionBundleName="Cep Notes"
                    Version="5.0"
                    xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance">
 
   <ExtensionList>
-    <Extension Id="com.cepnotes.panel" Version="0.2.7"/>
+    <Extension Id="com.cepnotes.panel" Version="0.2.8"/>
   </ExtensionList>
 
   <ExecutionEnvironment>

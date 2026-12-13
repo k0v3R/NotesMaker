@@ -61,7 +61,8 @@ visible and swaps its clusters by mode (`setControlsMode`):
 ├── #doc-bar     (row 1, editor)      icon · name · dirty dot · spacer · ×
 ├── #viewport (position:relative)
 │   ├── #home    (start page)         #file-list rows (icon · name · path ·
-│   │                                 hover ×/★); empty list → centered "No files yet."
+│   │                                 hover ×/★); empty list → centered empty-state
+│   │                                 block (title + supported formats)
 │   ├── #editor-wrap > textarea       the editing surface (appearance-themed)
 │   ├── #notice                       overlay strip pinned to the viewport bottom
 │   │                                 (above the bottom bar; never reflows layout)

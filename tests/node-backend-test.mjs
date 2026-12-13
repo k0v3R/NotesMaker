@@ -31,7 +31,10 @@ if (!BROWSER) {
   console.error('No Edge/Chrome found. Set CEPNOTES_BROWSER to the executable path.');
   process.exit(2);
 }
-const PORT = 8098, CDP = 9334;
+// Ports are overridable: a live panel's CEPHtmlEngine can occupy the
+// defaults (run e.g. CEPNOTES_TEST_PORT=8090 node tests/node-backend-test.mjs).
+const PORT = Number(process.env.CEPNOTES_TEST_PORT) || 8098;
+const CDP = Number(process.env.CEPNOTES_TEST_CDP) || 9334;
 const MIME = { '.html': 'text/html', '.css': 'text/css', '.js': 'text/javascript' };
 const server = http.createServer((req, res) => {
   const p = decodeURIComponent(req.url.split('?')[0]);
@@ -179,7 +182,7 @@ try {
 
   check('node mode: footer New/Open visible on start page, Save hidden', await ev(`!document.getElementById('btn-new').classList.contains('hidden') && !document.getElementById('btn-open').classList.contains('hidden') && document.getElementById('btn-save').classList.contains('hidden')`));
   check('node mode: no seeded files', (await ev(`document.querySelectorAll('.file-row').length`)) === 0);
-  check('node mode: empty-list text', (await ev(`document.querySelector('.home-empty').textContent`)).includes('No files yet'));
+  check('node mode: empty-list text', (await ev(`document.querySelector('.home-empty').textContent`)).includes('Create or open a file to get started'));
 
   // BOM + CRLF utf8
   await ev(`__seedText('C:\\\\Users\\\\Test\\\\notes\\\\a.txt', 'line1\\r\\nline2\\r\\n', true)`);

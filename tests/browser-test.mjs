@@ -361,12 +361,12 @@ try {
   await ev(`document.execCommand('undo')`);
   check('Tab insertion is undoable (native undo stack kept)', (await ev(`document.getElementById('editor').value`)) === 'x');
 
-  // Empty start page: "No files yet." centered; gone when files exist (checked above)
+  // Empty start page: empty-state block (title + formats) centered; gone when files exist (checked above)
   await ev(`localStorage.removeItem('cepnotes.files'); localStorage.removeItem('cepnotes.lastFile');`);
   await send('Page.reload');
   for (let i = 0; i < 40; i++) { if ((await ev('document.readyState').catch(() => null)) === 'complete') break; await sleep(250); }
   await sleep(500);
-  check('empty list shows centered No files yet.', await ev(`(() => { const el = document.querySelector('.home-empty'); if (!el) return false; const r = el.getBoundingClientRect(); const cy = r.top + r.height / 2; const vy = window.innerHeight / 2; return el.textContent.includes('No files yet') && Math.abs(cy - vy) < 40 && document.querySelectorAll('.file-row').length === 0; })()`));
+  check('empty list shows centered empty-state block.', await ev(`(() => { const el = document.querySelector('.home-empty'); if (!el) return false; const r = el.getBoundingClientRect(); const cy = r.top + r.height / 2; const vy = window.innerHeight / 2; return el.textContent.includes('Create or open a file to get started') && Math.abs(cy - vy) < 40 && document.querySelectorAll('.file-row').length === 0; })()`));
 
   // Release popover: two link buttons, no version check anywhere
   check('no update-check machinery remains', await ev(`document.getElementById('btn-check-update') === null && document.getElementById('release-status') === null && !document.getElementById('btn-release').classList.contains('update-available')`));

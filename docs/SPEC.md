@@ -1,6 +1,6 @@
 # Functional Specification — Cep Notes
 
-Version: 0.2.7 · Status: implemented · Panel ID: `com.cepnotes.panel`
+Version: 0.2.8 · Status: implemented · Panel ID: `com.cepnotes.panel`
 
 ## 1. Purpose
 
@@ -149,9 +149,10 @@ narrow: one file at a time, plain text only, explicit saving, no network.
   carries the whole path). The file name has layout priority and is
   shown in full whenever it fits; the path ellipsizes/hides first on
   narrow panels. Clicking a row opens the file. There is no
-  header row and no hint block; while the list is empty, *No files yet.*
-  sits **centred** in the page, and it disappears as soon as a first file
-  is added.
+  header row and no hint block; while the list is empty, a two-line block
+  — **Create or open a file to get started** + a dimmed *Supports plain
+  text, markdown, subtitles and other.* — sits **centred** in the page,
+  and it disappears as soon as a first file is added.
 - The start page is chrome: its text **cannot be selected** and
   **right-click does nothing**.
 - Every opened/saved file is stored as `{ path, name, pinned, openedAt }`

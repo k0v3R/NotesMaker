@@ -25,7 +25,7 @@
 
   /* Footer tag button tooltip: keep in sync with the manifest bundle
      version — tests/static-checks.py enforces it. */
-  var CURRENT_VERSION = '0.2.7';
+  var CURRENT_VERSION = '0.2.8';
   var AUTHOR_URL = 'https://github.com/k0v3R';
   var RELEASES_URL = 'https://github.com/k0v3R/CepNotes/releases';
 
@@ -1164,7 +1164,15 @@
     if (!list.length) {
       var empty = document.createElement('div');
       empty.className = 'home-empty';
-      empty.textContent = 'No files yet.';
+      var emptyTitle = document.createElement('div');
+      emptyTitle.className = 'home-empty-title';
+      emptyTitle.textContent = 'Create or open a file to get started';
+      empty.appendChild(emptyTitle);
+      var emptySub = document.createElement('div');
+      emptySub.className = 'home-empty-sub';
+      emptySub.innerHTML =
+        'Supports <em>plain text</em>, <em>markdown</em>, <em>subtitles</em> and other.';
+      empty.appendChild(emptySub);
       fileList.appendChild(empty);
       return;
     }

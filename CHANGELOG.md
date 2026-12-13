@@ -6,6 +6,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.2.8] - 2026-12-13
+
+### Changed
+- The empty start page now says what to do and which file types the panel
+  reads: **Create or open a file to get started** with a dimmed *Supports
+  plain text, markdown, subtitles and other.* line replaces the bare
+  *No files yet.*
+
 ## [0.2.7] - 2026-12-13
 
 Release-readiness pass: correctness hardening in the save path, a

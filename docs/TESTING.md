@@ -11,7 +11,7 @@ order; §1–§4 are the core.
       `index.html`, `js\`, `css\`, `.debug`)
 - [ ] After restarting Premiere Pro: **Window → Extensions → Cep Notes**
       opens the panel on the start page: **no header row, no hint**, just
-      a centred "No files yet." while the list is empty
+      a centred two-line empty-state block while the list is empty
 - [ ] Visual: the **bottom bar is visible on the start page** — **New ·
       Open** icons at the left edge, the **release (tag) button** at the
       right edge; with a file open the doc bar (icon + name + dirty dot
@@ -110,9 +110,9 @@ order; §1–§4 are the core.
       buttons**; the full path is in each row's tooltip
 - [ ] Open 12+ files → unpinned entries hold at 10 (oldest dropped)
 - [ ] Start page: text cannot be selected and **right-click does nothing**
-- [ ] Layout: empty list shows **No files yet. centred** in the page; as
-      soon as one file exists it **disappears** (no hint block anywhere);
-      with many files the list scrolls
+- [ ] Layout: empty list shows the **empty-state block centred** (title +
+      formats line); as soon as one file exists it **disappears** (no
+      hint block anywhere); with many files the list scrolls
 - [ ] Hover a row → **×** and **★** appear **overlaid** at the row's right
       edge (Feather icons), and the path text **truncates right before
       the × button**; unhovered, the path fills the full row width (no

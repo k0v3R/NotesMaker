@@ -294,8 +294,8 @@ button:disabled:hover { background: transparent; }
   /* Start page is chrome, not a document: no text selection. */
   user-select: none;
   -webkit-user-select: none;
-  /* Column flex: the empty-state "No files yet." fills the leftover
-     height and centers itself; a long list simply scrolls. */
+  /* Column flex: the empty-state block fills the leftover height and
+     centers itself; a long list simply scrolls. */
   display: flex;
   flex-direction: column;
 }
@@ -312,11 +312,25 @@ button:disabled:hover { background: transparent; }
 .home-empty {
   flex: 1;
   display: flex;
+  flex-direction: column;
   align-items: center;
   justify-content: center;
   padding: 8px 6px;
-  color: var(--fg-dim);
   text-align: center;
+}
+
+.home-empty-title {
+  color: var(--fg);
+  font-weight: 600;
+  margin-bottom: 8px;
+}
+
+.home-empty-sub {
+  color: var(--fg-dim);
+}
+
+.home-empty-sub em {
+  font-style: italic;
 }
 
 .file-row {
