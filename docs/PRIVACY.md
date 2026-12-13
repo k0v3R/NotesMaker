@@ -14,10 +14,13 @@ opt out of.
 - **Its own local state** (below), stored in the extension's CEP profile
   (`localStorage` for `com.notesmaker`) on this machine. It never leaves the
   machine: no sync, no upload.
-- **Two outbound links, only when clicked**: the release popover's
-  *k0v3R* and *Releases* buttons open GitHub pages in your default
-  browser. The panel itself sends nothing — no request carries
-  identifiers, cookies or file data.
+
+## Network activity
+
+**None.** The panel sends no requests of its own — nothing carries
+identifiers, cookies or file data. The only outbound action: the release
+popover's *k0v3R* and *Releases* buttons open GitHub pages in your default
+browser when clicked.
 
 ## Local state inventory
 

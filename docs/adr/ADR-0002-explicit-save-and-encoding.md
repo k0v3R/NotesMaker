@@ -53,10 +53,10 @@ communicate.
   the single conversion that does happen (Windows-1251 → UTF-8) is the
   only one, it is announced, and UTF-8 is what every modern consumer
   wants anyway.
-- Loss of work requires an explicit Discard click; panel close with a
-  dirty buffer is guarded the same way as any in-panel switch. (Killing
-  Premiere itself mid-edit still loses the buffer — inherent to any
-  in-panel editor without autosave, and accepted.)
+- Loss of work requires an explicit Discard click; closing the file (×)
+  with a dirty buffer is guarded the same way as any in-panel switch.
+  (Unloading the panel or killing Premiere itself mid-edit still loses the
+  buffer — inherent to any in-panel editor without autosave, and accepted.)
 - The dirty check is a whole-text comparison against the snapshot, and
   the status line recomputes line/column on caret moves — both O(file)
   on a ≤ 4 MB file, which is immaterial at panel scale.

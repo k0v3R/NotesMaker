@@ -1,13 +1,14 @@
 ---
 name: Bug report
 about: Something in Notes Maker behaves wrongly
-title: ""
-labels: bug
+title: ''
+labels: ['bug']
+assignees: ''
 ---
 
-**What happened**
+**Summary**
 
-<!-- What did you do, what did you expect, what happened instead? -->
+<!-- One or two sentences. What happened, and what did you expect? -->
 
 **Steps to reproduce**
 
@@ -17,10 +18,25 @@ labels: bug
 
 **Environment**
 
-- Premiere Pro version:
-- Panel version (hover the tag button on the start page — "Notes Maker vX.Y.Z"):
+- Notes Maker version (hover the release button on the start page — "Notes Maker vX.Y.Z"):
+- Premiere Pro version (e.g. 25.2 / 2020 14.4):
 - Windows version:
+- Panel opened from: Window → Extensions → Notes Maker
 
-**Notes**
+**Console / DevTools**
 
-<!-- Console output from http://localhost:8099 (DevTools), screenshots, the kind of file involved (extension/encoding, no private content). -->
+<!-- While Premiere runs, open http://localhost:8099 in Chrome and paste any
+     errors from the console. Remove anything you consider private. -->
+
+```
+```
+
+**Screenshots**
+
+<!-- If the UI is involved, a screenshot helps a lot. -->
+
+**Checklist**
+
+- [ ] The file I opened was a plain-text file (extension/encoding noted below, no private content)
+- [ ] I restarted Premiere after installing / updating the panel
+- [ ] I searched existing issues for a duplicate

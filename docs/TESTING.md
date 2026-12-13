@@ -11,7 +11,7 @@ order; §1–§4 are the core.
       `index.html`, `js\`, `css\`, `.debug`)
 - [ ] After restarting Premiere Pro: **Window → Extensions → Notes Maker**
       opens the panel on the start page: **no header row, no hint**, just
-      a centred two-line empty-state block while the list is empty
+      a centered two-line empty-state block while the list is empty
 - [ ] Visual: the **bottom bar is visible on the start page** — **New ·
       Open** icons at the left edge, the **release (tag) button** at the
       right edge; with a file open the doc bar (icon + name + dirty dot
@@ -110,7 +110,7 @@ order; §1–§4 are the core.
       buttons**; the full path is in each row's tooltip
 - [ ] Open 12+ files → unpinned entries hold at 10 (oldest dropped)
 - [ ] Start page: text cannot be selected and **right-click does nothing**
-- [ ] Layout: empty list shows the **empty-state block centred** (title +
+- [ ] Layout: empty list shows the **empty-state block centered** (title +
       formats line); as soon as one file exists it **disappears** (no
       hint block anywhere); with many files the list scrolls
 - [ ] Hover a row → **×** and **★** appear **overlaid** at the row's right
@@ -221,7 +221,7 @@ node tests\node-backend-test.mjs            # Node backend via a cep_node shim: 
   font size, line spacing, Word Wrap/Status Bar toggles), notice overlay
   (position, no reflow, 3 s auto-hide), scrollbar cursor swap, path
   pipeline (relative/quoted/invalid/missing), release popover links,
-  centred empty state, Tab insertion (and its undoability), inert
+  centered empty state, Tab insertion (and its undoability), inert
   toolbars while a modal sheet is open, and a CDP check that no uncaught
   page exceptions occur. It also regenerates the
   screenshots in `docs/screenshots/` — commit them if they changed.

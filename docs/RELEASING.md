@@ -26,7 +26,7 @@ node tests/browser-test.mjs       # rewrites docs/screenshots/ — commit if the
 node tests/node-backend-test.mjs
 ```
 
-(All four also run the first two on every push via CI. The Node suites
+(CI also runs the first two on every push. The Node suites
 need Node ≥ 22 and a local Edge/Chrome.)
 
 - [ ] All four commands pass.

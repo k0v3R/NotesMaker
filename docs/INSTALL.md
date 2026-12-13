@@ -129,7 +129,7 @@ certificate and re-run the same script — nothing else changes.
 | Browse/Save-as native dialog does not appear | The panel falls back to a path-entry sheet — type the full path there; also verify in DevTools console that `window.cep_node` and `CSInterface` exist |
 | "File not found" for a file that exists | Use the full path with drive letter (bare names resolve to `%USERPROFILE%\Documents\NotesMaker`); check the extension is in the plain-text allow-list |
 | Save fails with access denied | The folder/file is read-only or locked by another app; save-as to a writable path (`Documents\NotesMaker` always works) |
-| Cyrillic text garbled | Legacy Windows-1251 should decode automatically — if not, the file is probably UTF-8 and the editor shows what is on disk; check the bottom-bar status tooltip (left of Aa) |
+| Cyrillic text garbled | Legacy Windows-1251 decodes automatically — if the text is garbled, the file is likely in another legacy code page (cp1252, Latin-2, …) that the panel decodes as Windows-1251; check the bottom-bar status tooltip (left of Aa) to see which encoding was detected |
 
 ## 6. Debug mode
 

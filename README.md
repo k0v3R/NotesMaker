@@ -20,6 +20,7 @@ windows.
 [Quick start](#quick-start) ·
 [Screenshots](#screenshots) ·
 [Usage](#usage) ·
+[How it works](#how-it-works) ·
 [Privacy](#privacy--security) ·
 [Documentation](#documentation) ·
 [Contributing](#contributing)
@@ -126,8 +127,9 @@ separate context — the panel only ever sees `window.cep_node`):
 - **Read** — `fs.stat` (folder/size guards) + `fs.readFile`, decoded as
   UTF-16LE / UTF-8 (BOM honored) / Windows-1251. Line endings are detected
   and restored on save.
-- **Save** — `fs.mkdir` (recursive) + `fs.writeFile` with the original
-  encoding/EOL/BOM. Outside Premiere (dev browser) a localStorage demo
+- **Save** — `fs.mkdir` (recursive) + an **atomic write** (sibling temp
+  file + `fs.rename`; in-place fallback only if the target is locked) with
+  the original encoding/EOL/BOM. Outside Premiere (dev browser) a localStorage demo
   filesystem stands in so the whole UI can be exercised without the host.
 
 There is no remote content and **no network activity at all** (the release
