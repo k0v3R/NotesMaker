@@ -5,13 +5,13 @@
   See docs/SPEC.md and docs/ARCHITECTURE.md for the design behind this manifest.
 -->
 <ExtensionManifest ExtensionBundleId="com.notesmaker"
-                   ExtensionBundleVersion="0.2.8"
+                   ExtensionBundleVersion="0.2.9"
                    ExtensionBundleName="Notes Maker"
                    Version="5.0"
                    xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance">
 
   <ExtensionList>
-    <Extension Id="com.notesmaker.panel" Version="0.2.8"/>
+    <Extension Id="com.notesmaker.panel" Version="0.2.9"/>
   </ExtensionList>
 
   <ExecutionEnvironment>

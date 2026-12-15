@@ -6,6 +6,67 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.2.9] - 2026-12-16
+
+### Added
+- **External-change conflict sheet**: when the open file changed or was
+  deleted on disk before a save, the panel asks **Overwrite** / **Reload
+  from disk** (hidden for deleted files) / **Cancel** instead of silently
+  clobbering external edits (mtime/size stamp stored at open/last save)
+- **Path validation for Windows-unsafe inputs**: rejects ADS colons
+  (`file.txt:stream`), reserved device names (`CON`, `NUL`, `COM1`…),
+  trailing dots/spaces in any segment, invalid characters and `\\?\` /
+  `\\.\` device namespaces; `.TXT`, dotfiles, relative and UNC paths still
+  work
+- **Hardened saves**: unique `wx` temp file, `fsync` before `rename`,
+  awaited temp cleanup before the locked-target fallback; the 4 MB limit
+  now applies to **writes** too (byte-counted, including BOM/CRLF, in both
+  backends); `exists` errors surface instead of skipping overwrite
+  confirmation; file size is rechecked after reading
+- **Accessibility**: recents rows are keyboard-focusable (Enter/Space),
+  modal sheets trap Tab and restore focus to their trigger, `aria-expanded`
+  / `aria-pressed` / label / `aria-describedby` wiring, notice
+  `role="status"` / `role="alert"`, `:focus-visible` styles, contrast-safe
+  accent/dim/danger tones on light hosts
+- **CSP** in `index.html` (`default-src 'none'`, `script-src 'self'`,
+  `style-src 'self'`, `connect-src 'none'`)
+- **Tests**: regressions for save races, external conflicts, path
+  validation, 4 MB read/write boundaries, fsync/unlink ordering,
+  `EvalScript error.` fallback, sync throws, drop-vs-modal, keyboard/ARIA,
+  CSP violations, demo UTF-8 byte cap; CI now runs both host suites on a
+  Windows runner and pins Actions by SHA
+- **Build**: `scripts/build-zxp.ps1` verifies the pinned ZXPSignCmd
+  SHA-256, requires the certificate password via
+  `-CertPassword`/`NOTESMAKER_CERT_PASSWORD`, validates `-Version` against
+  the manifest and always removes its staging folder; `.gitignore` covers
+  `*.p12`/`*.pfx`/`*.pem`/`*.key`/`.env*`
+
+### Fixed
+- **Data loss during an in-flight save**: edits typed while a slow write
+  was running are now saved before a queued close/open/new proceeds; a
+  save clicked for a newly opened document is no longer swallowed by an
+  old document's in-flight write (write/queue state is per-document)
+- `EvalScript error.` replies are treated as dialog failure (path-sheet
+  fallback) rather than a bogus file path; ExtendScript string literals
+  escape both quote styles, `defaultName` is validated and native dialogs
+  are once-guarded with a timeout
+- Default-editor launch uses `execFile('explorer.exe', [path])` with no
+  shell (no `%VAR%`/cmd metacharacter issues)
+- Synchronous backend throws become error callbacks (no stuck `saving`
+  state); localStorage write failures show a one-time notice
+- File drops are ignored while a modal sheet is open
+- Status update is debounced for large buffers and the dirty check takes a
+  length fast path; slow opens show an *Opening …* info notice
+- Test harness: browser suite no longer rewrites `docs/screenshots/` unless
+  `NOTESMAKER_UPDATE_SCREENSHOTS=1`, ports/profiles are isolated per run,
+  and headless Edge test processes are reliably terminated on Windows
+
+### Changed
+- Documentation synced with actual behavior (SPEC, ARCHITECTURE, SECURITY,
+  INSTALL, TESTING, RELEASING, README): path rules, 4 MB read+write,
+  external-change conflicts, atomic write pipeline, build security,
+  annotated release tags
+
 ## [0.2.8] - 2026-12-13
 
 ### Changed

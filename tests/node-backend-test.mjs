@@ -13,7 +13,7 @@ import http from 'node:http';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { spawn } from 'node:child_process';
+import { spawn, spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -44,11 +44,25 @@ const server = http.createServer((req, res) => {
   fs.createReadStream(fp).pipe(res);
 });
 await new Promise(r => server.listen(PORT, '127.0.0.1', r));
-const profile = path.join(os.tmpdir(), 'cn-edge-profile-node');
+const profile = path.join(os.tmpdir(), 'cn-edge-profile-node-' + process.pid + '-' + Date.now());
 fs.rmSync(profile, { recursive: true, force: true });
 const edge = spawn(BROWSER,
   ['--headless', '--disable-gpu', '--remote-debugging-port=' + CDP, '--user-data-dir=' + profile, '--window-size=420,560', 'about:blank'],
   { stdio: 'ignore' });
+function stopBrowser() {
+  try {
+    if (process.platform === 'win32') {
+      spawnSync('taskkill', ['/pid', String(edge.pid), '/T', '/F'], { stdio: 'ignore' });
+      const profileName = path.basename(profile);
+      spawnSync('powershell', ['-NoProfile', '-Command',
+        "Get-CimInstance Win32_Process -Filter \"Name='msedge.exe'\" | Where-Object { $_.CommandLine -like '*" + profileName + "*' } | ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }"
+      ], { stdio: 'ignore' });
+    } else {
+      edge.kill('SIGKILL');
+    }
+    try { fs.rmSync(profile, { recursive: true, force: true, maxRetries: 5, retryDelay: 150 }); } catch (e) { /* best effort */ }
+  } catch (e) { /* best effort */ }
+}
 
 let passed = 0, failed = 0;
 const check = (n, c, x) => { if (c) { passed++; console.log('  ok  ' + n); } else { failed++; console.log('FAIL  ' + n + ' :: ' + JSON.stringify(x)); } };
@@ -74,14 +88,30 @@ const SHIM = `
 (function () {
   var store = new Map();   // lower path -> Uint8Array
   var dirs = new Set();
-  window.__fs = store; window.__dirs = dirs; window.__execCmd = '';
+  var mtimes = new Map();  // lower path -> mtimeMs
+  var fds = new Map();
+  var nextFd = 1;
+  window.__fs = store; window.__dirs = dirs;
+  window.__execCmd = ''; window.__execFile = ''; window.__execArgs = null;
+  window.__events = []; window.__fsyncCount = 0; window.__openCount = 0;
   window.__failStat = null;    // error code to fail fs.stat with
   window.__failRename = null;  // error code to fail fs.rename with
+  window.__throwWrite = false; // throw synchronously from fs.writeFile
   window.__delayRead = 0;      // ms to delay fs.readFile
   window.__delayRename = 0;    // ms to delay fs.rename
+  window.__delayUnlink = 0;    // ms to delay fs.unlink
+  window.__statSizeOverride = {}; // lower path -> size reported by stat
+  window.__clock = 1000;
+  function nextMtime() { window.__clock += 1; return window.__clock; }
   function key(p) { return String(p).toLowerCase(); }
   function enoent() { var e = new Error('ENOENT'); e.code = 'ENOENT'; return e; }
+  function errCode(code) { var e = new Error(code); e.code = code; return e; }
   function enc16(s) { var b = new Uint8Array(s.length * 2); for (var i = 0; i < s.length; i++) { var c = s.charCodeAt(i); b[i*2] = c & 255; b[i*2+1] = c >> 8; } return b; }
+  function setBytes(p, bytes) {
+    var k = key(p);
+    store.set(k, bytes);
+    mtimes.set(k, nextMtime());
+  }
   function FakeBuffer() {}
   FakeBuffer.from = function (input, enc) {
     if (Array.isArray(input)) return Uint8Array.from(input);
@@ -98,13 +128,16 @@ const SHIM = `
     list.forEach(function (b) { out.set(b, o); o += b.length; });
     return out;
   };
-  // Buffer.from(...).toString(enc) is used through these helpers:
   var fsMod = {
     stat: function (p, cb) {
-      if (window.__failStat) { var fe = new Error(window.__failStat); fe.code = window.__failStat; cb(fe); return; }
+      if (window.__failStat) { cb(errCode(window.__failStat)); return; }
       var k = key(p);
-      if (dirs.has(k)) { cb(null, { isFile: function () { return false; }, isDirectory: function () { return true; }, size: 0 }); return; }
-      if (store.has(k)) { var size = store.get(k).length; cb(null, { isFile: function () { return true; }, size: size }); return; }
+      if (dirs.has(k)) { cb(null, { isFile: function () { return false; }, isDirectory: function () { return true; }, size: 0, mtimeMs: mtimes.get(k) || 0 }); return; }
+      if (store.has(k)) {
+        var size = Object.prototype.hasOwnProperty.call(window.__statSizeOverride, k) ? window.__statSizeOverride[k] : store.get(k).length;
+        cb(null, { isFile: function () { return true; }, size: size, mtimeMs: mtimes.get(k) || 0 });
+        return;
+      }
       cb(enoent());
     },
     readFile: function (p, cb) {
@@ -116,19 +149,59 @@ const SHIM = `
       if (window.__delayRead) { setTimeout(run, window.__delayRead); return; }
       run();
     },
-    writeFile: function (p, buf, cb) { store.set(key(p), Uint8Array.from(buf)); cb(null); },
+    writeFile: function (p, buf, opts, cb) {
+      if (typeof opts === 'function') { cb = opts; opts = null; }
+      if (window.__throwWrite) { throw new Error('sync boom'); }
+      var k = key(p);
+      if (opts && opts.flag === 'wx' && store.has(k)) { cb(errCode('EEXIST')); return; }
+      setBytes(p, Uint8Array.from(buf));
+      window.__events.push('write:' + (/\\.tmp$/.test(k) ? 'tmp' : 'target'));
+      cb(null);
+    },
+    open: function (p, flags, cb) {
+      var k = key(p);
+      window.__openCount += 1;
+      if (!store.has(k)) { cb(enoent()); return; }
+      var fd = nextFd++;
+      fds.set(fd, k);
+      window.__events.push('open');
+      cb(null, fd);
+    },
+    fsync: function (fd, cb) {
+      window.__fsyncCount += 1;
+      window.__events.push('fsync');
+      if (!fds.has(fd)) { cb(errCode('EBADF')); return; }
+      cb(null);
+    },
+    close: function (fd, cb) {
+      fds.delete(fd);
+      window.__events.push('close');
+      cb(null);
+    },
     rename: function (from, to, cb) {
       function run() {
-        if (window.__failRename) { var fe = new Error(window.__failRename); fe.code = window.__failRename; cb(fe); return; }
+        if (window.__failRename) { cb(errCode(window.__failRename)); return; }
         if (!store.has(key(from))) { cb(enoent()); return; }
         store.set(key(to), store.get(key(from)));
+        mtimes.set(key(to), mtimes.get(key(from)) || nextMtime());
         store.delete(key(from));
+        mtimes.delete(key(from));
+        window.__events.push('rename');
         cb(null);
       }
       if (window.__delayRename) { setTimeout(run, window.__delayRename); return; }
       run();
     },
-    unlink: function (p, cb) { store.delete(key(p)); cb(null); },
+    unlink: function (p, cb) {
+      function run() {
+        store.delete(key(p));
+        mtimes.delete(key(p));
+        window.__events.push('unlink');
+        cb(null);
+      }
+      if (window.__delayUnlink) { setTimeout(run, window.__delayUnlink); return; }
+      run();
+    },
     mkdir: function (p, opts, cb) {
       var parts = String(p).split('\\\\'); var cur = '';
       parts.forEach(function (part, i) { cur = i === 0 ? part : cur + '\\\\' + part; if (i > 0) dirs.add(key(cur)); });
@@ -145,20 +218,30 @@ const SHIM = `
     fs: fsMod, path: pathMod,
     os: { homedir: function () { return 'C:\\\\Users\\\\Test'; } },
     buffer: { Buffer: FakeBuffer },
-    child_process: { exec: function (cmd, cb) { window.__execCmd = cmd; cb(null); } }
+    child_process: {
+      exec: function (cmd, cb) { window.__execCmd = cmd; cb(null); },
+      execFile: function (file, args, cb) {
+        window.__execFile = file;
+        window.__execArgs = Array.isArray(args) ? args.slice() : [];
+        window.__execCmd = file + ' ' + (Array.isArray(args) ? args.join(' ') : '');
+        if (typeof cb === 'function') { cb(null); }
+      }
+    }
   };
   window.cep_node = { require: function (name) { return mods[name] || null; } };
-  window.__seedBytes = function (p, arr) { store.set(key(p), Uint8Array.from(arr)); };
+  window.__seedBytes = function (p, arr) { setBytes(p, Uint8Array.from(arr)); };
   window.__seedText = function (p, text, bomPrefix) {
     var body = new TextEncoder().encode(text);
     var out = body;
     if (bomPrefix) { out = new Uint8Array(body.length + 3); out[0] = 0xEF; out[1] = 0xBB; out[2] = 0xBF; out.set(body, 3); }
-    store.set(key(p), out);
+    setBytes(p, out);
   };
   window.__seedUtf16 = function (p, text) {
     var body = enc16(text); var out = new Uint8Array(body.length + 2);
-    out[0] = 0xFF; out[1] = 0xFE; out.set(body, 2); store.set(key(p), out);
+    out[0] = 0xFF; out[1] = 0xFE; out.set(body, 2); setBytes(p, out);
   };
+  window.__setMtime = function (p, ms) { mtimes.set(key(p), ms); };
+  window.__delete = function (p) { store.delete(key(p)); mtimes.delete(key(p)); };
   window.__getBytes = function (p) { var b = store.get(key(p)); return b ? Array.from(b) : null; };
   window.__hasKey = function (p) { return store.has(key(p)); };
 })();
@@ -198,8 +281,9 @@ try {
 
   // reveal/open external command
   await ev(`document.getElementById('btn-external').click()`);
-  const cmd = await ev(`window.__execCmd`);
-  check('external uses cmd start with quoted path', /cmd \/c start/.test(cmd) && cmd.includes('a.txt'), cmd);
+  const ex = await ev(`({ file: window.__execFile, args: window.__execArgs })`);
+  check('external uses execFile without a shell',
+    ex.file === 'explorer.exe' && Array.isArray(ex.args) && ex.args.length === 1 && /a\.txt$/.test(ex.args[0]), ex);
 
   // windows-1251 file: "Privet" cyrillic bytes + CRLF
   await ev(`__seedBytes('C:\\\\Users\\\\Test\\\\legacy.txt', [0xCF,0xF0,0xE8,0xE2,0xE5,0xF2, 0x0D,0x0A])`);
@@ -284,7 +368,8 @@ try {
   await ev(`document.getElementById('btn-save').click()`);
   await sleep(300);
   check('atomic save: saved notice', /Saved atomic.txt/.test(await ev(`document.getElementById('notice').textContent`)), await ev(`document.getElementById('notice').textContent`));
-  check('atomic save: no temp file left behind', (await ev(`__hasKey('C:\\\\Users\\\\Test\\\\atomic.txt.notesmaker-tmp')`)) === false);
+  check('atomic save: no temp file left behind', (await ev(`Array.from(window.__fs.keys()).filter(function (k) { return /\\.tmp$/.test(k); }).length`)) === 0);
+  check('atomic save: fsync ran before rename', await ev(`(() => { const e = window.__events; const f = e.lastIndexOf('fsync'), r = e.lastIndexOf('rename'); return f !== -1 && r !== -1 && f < r; })()`));
   const atomicBytes = await ev(`__getBytes('C:\\\\Users\\\\Test\\\\atomic.txt')`);
   check('atomic save: target bytes correct (CRLF restored)', Buffer.from(atomicBytes).toString('utf8') === 'after', Buffer.from(atomicBytes).toString('utf8'));
   await ev(`document.getElementById('btn-close-doc').click()`);
@@ -295,13 +380,18 @@ try {
   await ev(`__seedText('C:\\\\Users\\\\Test\\\\locked.txt', 'v1\\n', false)`);
   await openViaPathModal('C:\\Users\\Test\\locked.txt');
   await ev(`(() => { const e = document.getElementById('editor'); e.value = 'v2'; e.dispatchEvent(new Event('input', {bubbles:true})); })()`);
+  await ev(`window.__events = []; window.__delayUnlink = 200`);
+  const tLock = Date.now();
   await ev(`document.getElementById('btn-save').click()`);
-  await sleep(300);
+  await sleep(350);
+  const lockElapsed = Date.now() - tLock;
   check('rename refused: save still succeeds via in-place fallback', /Saved locked.txt/.test(await ev(`document.getElementById('notice').textContent`)), await ev(`document.getElementById('notice').textContent`));
-  check('rename refused: temp file cleaned up', (await ev(`__hasKey('C:\\\\Users\\\\Test\\\\locked.txt.notesmaker-tmp')`)) === false);
+  check('rename refused: temp file cleaned up', (await ev(`Array.from(window.__fs.keys()).filter(function (k) { return /\\.tmp$/.test(k); }).length`)) === 0);
+  check('rename refused: unlink awaited before fallback write', await ev(`(() => { const e = window.__events; const u = e.indexOf('unlink'), w = e.indexOf('write:target'); return u !== -1 && w !== -1 && u < w; })()`));
+  check('rename refused: waited for delayed unlink', lockElapsed >= 200, lockElapsed);
   const lockBytes = await ev(`__getBytes('C:\\\\Users\\\\Test\\\\locked.txt')`);
   check('rename refused: bytes written in place', Buffer.from(lockBytes).toString('utf8') === 'v2', Buffer.from(lockBytes).toString('utf8'));
-  await ev(`window.__failRename = null`);
+  await ev(`window.__failRename = null; window.__delayUnlink = 0`);
   await ev(`document.getElementById('btn-close-doc').click()`);
   await sleep(150);
 
@@ -332,6 +422,7 @@ try {
   await ev(`__seedText('C:\\\\Users\\\\Test\\\\slow-open.txt', 'slow content', false)`);
   await ev(`window.__delayRead = 600`);
   await openViaPathModal('C:\\Users\\Test\\slow-open.txt');
+  check('slow open shows an info notice while reading', /Opening/.test(await ev(`document.getElementById('notice').textContent`)), await ev(`document.getElementById('notice').textContent`));
   await ev(`document.getElementById('btn-new').click()`);
   await sleep(200);
   check('untitled created while the open is still in flight', (await ev(`document.getElementById('doc-title').textContent`)) === 'Untitled');
@@ -341,9 +432,179 @@ try {
   await ev(`document.getElementById('btn-close-doc').click()`);
   await sleep(150);
 
+  // ---- a synchronous backend throw is reported and does not leave saving stuck
+  await ev(`__seedText('C:\\\\Users\\\\Test\\\\throw.txt', 'base\\n', false)`);
+  await openViaPathModal('C:\\Users\\Test\\throw.txt');
+  await ev(`(() => { const e = document.getElementById('editor'); e.value = 'changed'; e.dispatchEvent(new Event('input', {bubbles:true})); })()`);
+  await ev(`window.__throwWrite = true`);
+  await ev(`document.getElementById('btn-save').click()`);
+  await sleep(200);
+  check('sync backend throw shows a notice and keeps the buffer dirty',
+    /Could not save/.test(await ev(`document.getElementById('notice').textContent`)) && await ev(`!document.getElementById('dirty-dot').classList.contains('hidden')`),
+    await ev(`document.getElementById('notice').textContent`));
+  check('sync backend throw clears the saving state (Save enabled again)', await ev(`!document.getElementById('btn-save').disabled`));
+  await ev(`window.__throwWrite = false`);
+  await ev(`document.getElementById('btn-save').click()`);
+  await sleep(300);
+  const throwBytes = await ev(`__getBytes('C:\\\\Users\\\\Test\\\\throw.txt')`);
+  check('save works again after a synchronous backend throw', Buffer.from(throwBytes).toString('utf8') === 'changed', Buffer.from(throwBytes).toString('utf8'));
+  await ev(`document.getElementById('btn-close-doc').click()`);
+  await sleep(150);
+
+  // ---- H-1: edits made while a write is in flight are saved before a queued switch
+  await ev(`__seedText('C:\\\\Users\\\\Test\\\\race1.txt', 'start\\n', false)`);
+  await openViaPathModal('C:\\Users\\Test\\race1.txt');
+  await ev(`(() => { const e = document.getElementById('editor'); e.value = 'A'; e.dispatchEvent(new Event('input', {bubbles:true})); })()`);
+  await ev(`window.__delayRename = 500`);
+  await ev(`document.getElementById('btn-save').click()`);
+  await sleep(80);
+  await ev(`(() => { const e = document.getElementById('editor'); e.value = 'AB'; e.dispatchEvent(new Event('input', {bubbles:true})); })()`);
+  await ev(`document.getElementById('btn-close-doc').click()`);
+  await sleep(150);
+  check('race1: guard sheet appears while saving', await ev(`!document.getElementById('modal-confirm').classList.contains('hidden')`));
+  await ev(`document.getElementById('btn-confirm-primary').click()`);
+  await sleep(1500);
+  check('race1: queued close ran after the newer text was saved', await ev(`!document.getElementById('home').classList.contains('hidden')`));
+  const race1Bytes = await ev(`__getBytes('C:\\\\Users\\\\Test\\\\race1.txt')`);
+  check('race1: edits made during the write are on disk', Buffer.from(race1Bytes).toString('utf8') === 'AB', Buffer.from(race1Bytes).toString('utf8').slice(0, 60));
+  await ev(`window.__delayRename = 0`);
+
+  // ---- H-2: saving a new document while an old document's write is still in flight
+  await ev(`__seedText('C:\\\\Users\\\\Test\\\\race-old.txt', 'old\\n', false)`);
+  await ev(`__seedText('C:\\\\Users\\\\Test\\\\race-new.txt', 'new\\n', false)`);
+  await openViaPathModal('C:\\Users\\Test\\race-old.txt');
+  await ev(`(() => { const e = document.getElementById('editor'); e.value = 'old-edit'; e.dispatchEvent(new Event('input', {bubbles:true})); })()`);
+  await ev(`window.__delayRename = 1200`);
+  await ev(`document.getElementById('btn-save').click()`);
+  await sleep(80);
+  await ev(`document.getElementById('btn-close-doc').click()`);
+  await sleep(120);
+  await ev(`document.getElementById('btn-confirm-discard').click()`);
+  await sleep(120);
+  await openViaPathModal('C:\\Users\\Test\\race-new.txt');
+  await ev(`(() => { const e = document.getElementById('editor'); e.value = 'new-edit'; e.dispatchEvent(new Event('input', {bubbles:true})); })()`);
+  await ev(`document.getElementById('btn-save').click()`);
+  await sleep(1600);
+  const raceOldBytes = await ev(`__getBytes('C:\\\\Users\\\\Test\\\\race-old.txt')`);
+  const raceNewBytes = await ev(`__getBytes('C:\\\\Users\\\\Test\\\\race-new.txt')`);
+  check('race2: old write landed even after switching files', Buffer.from(raceOldBytes).toString('utf8') === 'old-edit', Buffer.from(raceOldBytes).toString('utf8').slice(0, 60));
+  check('race2: save of the new document is not swallowed by the old write', Buffer.from(raceNewBytes).toString('utf8') === 'new-edit', Buffer.from(raceNewBytes).toString('utf8').slice(0, 60));
+  check('race2: new document stays open and clean', await ev(`document.getElementById('doc-title').textContent === 'race-new.txt' && document.getElementById('dirty-dot').classList.contains('hidden')`));
+  await ev(`window.__delayRename = 0`);
+  await ev(`document.getElementById('btn-close-doc').click()`);
+  await sleep(150);
+
+  // ---- external change conflict: Cancel, Reload, Overwrite
+  await ev(`__seedText('C:\\\\Users\\\\Test\\\\ext.txt', 'v1\\n', false)`);
+  await openViaPathModal('C:\\Users\\Test\\ext.txt');
+  await ev(`(() => { const e = document.getElementById('editor'); e.value = 'local'; e.dispatchEvent(new Event('input', {bubbles:true})); })()`);
+  await ev(`__seedText('C:\\\\Users\\\\Test\\\\ext.txt', 'external\\n', false)`);
+  await ev(`__setMtime('C:\\\\Users\\\\Test\\\\ext.txt', 99999)`);
+  await ev(`document.getElementById('btn-save').click()`);
+  await sleep(250);
+  check('conflict sheet appears for an external edit',
+    await ev(`!document.getElementById('modal-confirm').classList.contains('hidden') && /changed on disk/.test(document.getElementById('confirm-text').textContent)`));
+  check('conflict offers Overwrite / Reload / Cancel',
+    await ev(`document.getElementById('btn-confirm-primary').textContent === 'Overwrite' && document.getElementById('btn-confirm-discard').textContent === 'Reload from disk' && !document.getElementById('btn-confirm-discard').classList.contains('hidden') && document.getElementById('btn-confirm-cancel').textContent === 'Cancel'`));
+  await ev(`document.getElementById('btn-confirm-cancel').click()`);
+  await sleep(150);
+  const extCancel = await ev(`__getBytes('C:\\\\Users\\\\Test\\\\ext.txt')`);
+  check('conflict cancel keeps the external file untouched', Buffer.from(extCancel).toString('utf8') === 'external\n', Buffer.from(extCancel).toString('utf8'));
+  check('conflict cancel keeps the buffer dirty', await ev(`!document.getElementById('dirty-dot').classList.contains('hidden')`));
+  await ev(`document.getElementById('btn-save').click()`);
+  await sleep(150);
+  await ev(`document.getElementById('btn-confirm-discard').click()`);
+  await sleep(300);
+  check('conflict reload loads disk content and clears dirty', await ev(`document.getElementById('editor').value === 'external\\n' && document.getElementById('dirty-dot').classList.contains('hidden')`), await ev(`document.getElementById('editor').value`));
+  await ev(`(() => { const e = document.getElementById('editor'); e.value = 'mine'; e.dispatchEvent(new Event('input', {bubbles:true})); })()`);
+  await ev(`__seedText('C:\\\\Users\\\\Test\\\\ext.txt', 'external2\\n', false)`);
+  await ev(`__setMtime('C:\\\\Users\\\\Test\\\\ext.txt', 123456)`);
+  await ev(`document.getElementById('btn-save').click()`);
+  await sleep(200);
+  await ev(`document.getElementById('btn-confirm-primary').click()`);
+  await sleep(300);
+  const extOver = await ev(`__getBytes('C:\\\\Users\\\\Test\\\\ext.txt')`);
+  check('conflict overwrite writes the local version', Buffer.from(extOver).toString('utf8') === 'mine', Buffer.from(extOver).toString('utf8'));
+  check('conflict overwrite clears dirty', await ev(`document.getElementById('dirty-dot').classList.contains('hidden')`));
+  await ev(`document.getElementById('btn-close-doc').click()`);
+  await sleep(150);
+
+  // ---- deleted file conflict
+  await ev(`__seedText('C:\\\\Users\\\\Test\\\\deleted.txt', 'keep\\n', false)`);
+  await openViaPathModal('C:\\Users\\Test\\deleted.txt');
+  await ev(`(() => { const e = document.getElementById('editor'); e.value = 'recreated'; e.dispatchEvent(new Event('input', {bubbles:true})); })()`);
+  await ev(`__delete('C:\\\\Users\\\\Test\\\\deleted.txt')`);
+  await ev(`document.getElementById('btn-save').click()`);
+  await sleep(250);
+  check('deleted file conflict appears',
+    await ev(`!document.getElementById('modal-confirm').classList.contains('hidden') && /deleted from disk/.test(document.getElementById('confirm-text').textContent)`));
+  check('deleted file conflict hides Reload', await ev(`document.getElementById('btn-confirm-discard').classList.contains('hidden')`));
+  await ev(`document.getElementById('btn-confirm-primary').click()`);
+  await sleep(300);
+  const deletedBytes = await ev(`__getBytes('C:\\\\Users\\\\Test\\\\deleted.txt')`);
+  check('deleted file overwrite recreates the file', Buffer.from(deletedBytes).toString('utf8') === 'recreated', Buffer.from(deletedBytes).toString('utf8'));
+  await ev(`document.getElementById('btn-close-doc').click()`);
+  await sleep(150);
+
+  // ---- native evalScript error string falls back to the path sheet; script shape
+  await ev(`window.__evalScriptCalls = []; window.__adobe_cep__ = { evalScript: function (s, cb) { window.__evalScriptCalls.push(s); cb('EvalScript error.'); } };`);
+  await ev(`document.getElementById('btn-open').click()`);
+  await sleep(200);
+  check('EvalScript error string falls back to the path sheet',
+    await ev(`!document.getElementById('modal-path').classList.contains('hidden') && /Open a text file/.test(document.getElementById('path-modal-title').textContent)`));
+  const openScript = await ev(`window.__evalScriptCalls[0]`);
+  check('open script keeps the filter in a properly quoted ExtendScript string',
+    typeof openScript === 'string' && openScript.indexOf('File.openDialog("Open a text file","Text files:*.txt;') !== -1,
+    openScript && openScript.slice(0, 140));
+  await ev(`document.getElementById('btn-path-cancel').click()`);
+  await sleep(100);
+  await ev(`window.__adobe_cep__ = null`);
+
+  // ---- write beyond 4 MB is rejected before touching disk
+  await ev(`__seedText('C:\\\\Users\\\\Test\\\\bigsave.txt', 'seed', false)`);
+  await openViaPathModal('C:\\Users\\Test\\bigsave.txt');
+  await ev(`(() => { const e = document.getElementById('editor'); e.value = new Array(4 * 1024 * 1024 + 2).join('a'); e.dispatchEvent(new Event('input', {bubbles:true})); })()`);
+  await ev(`document.getElementById('btn-save').click()`);
+  await sleep(500);
+  const bigSaveBytes = await ev(`__getBytes('C:\\\\Users\\\\Test\\\\bigsave.txt')`);
+  const bigSaveNotice = await ev(`document.getElementById('notice').textContent`);
+  check('oversized write rejected with a 4 MB notice', /4 MB/.test(bigSaveNotice), bigSaveNotice);
+  check('oversized write leaves the disk file untouched', Buffer.from(bigSaveBytes).toString('utf8') === 'seed', Buffer.from(bigSaveBytes).toString('utf8'));
+  check('oversized write keeps the buffer dirty', await ev(`!document.getElementById('dirty-dot').classList.contains('hidden')`));
+  await ev(`document.getElementById('btn-close-doc').click()`);
+  await sleep(150);
+  await ev(`document.getElementById('btn-confirm-discard').click()`);
+  await sleep(150);
+
+  // ---- file that grows between stat and read is rejected after reading
+  await ev(`__seedBytes('C:\\\\Users\\\\Test\\\\grow.txt', new Array(4 * 1024 * 1024 + 1).fill(65))`);
+  await ev(`window.__statSizeOverride[('C:\\\\Users\\\\Test\\\\grow.txt').toLowerCase()] = 10`);
+  await openViaPathModal('C:\\Users\\Test\\grow.txt');
+  const growNotice = await ev(`document.getElementById('notice').textContent`);
+  check('file grown after stat is rejected on the post-read size check', /4 MB/.test(growNotice) && await ev(`!document.getElementById('home').classList.contains('hidden')`), growNotice);
+  await ev(`window.__statSizeOverride = {}`);
+
+  // ---- exists errors are surfaced instead of skipping the overwrite prompt
+  await ev(`document.getElementById('btn-new').click()`);
+  await sleep(150);
+  await ev(`(() => { const e = document.getElementById('editor'); e.value = 'x'; e.dispatchEvent(new Event('input', {bubbles:true})); })()`);
+  await ev(`window.__failStat = 'EACCES'`);
+  await ev(`document.getElementById('btn-saveas').click()`);
+  await sleep(200);
+  await ev(`(() => { document.getElementById('path-input').value = 'C:\\\\Users\\\\Test\\\\notes\\\\a.txt'; document.getElementById('btn-path-apply').click(); })()`);
+  await sleep(250);
+  const existsNotice = await ev(`document.getElementById('notice').textContent`);
+  check('save-as exists EACCES shows a notice and no overwrite sheet',
+    /Could not check/.test(existsNotice) && await ev(`document.getElementById('modal-confirm').classList.contains('hidden')`), existsNotice);
+  await ev(`window.__failStat = null`);
+  await ev(`document.getElementById('btn-close-doc').click()`);
+  await sleep(150);
+  await ev(`document.getElementById('btn-confirm-discard').click()`);
+  await sleep(150);
+
   console.log(`\n${passed} passed, ${failed} failed`);
 } finally {
-  try { edge.kill(); } catch (e) {}
+  stopBrowser();
   server.close();
 }
 process.exit(failed ? 1 : 0);

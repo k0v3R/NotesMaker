@@ -18,6 +18,14 @@ com.notesmaker/META-INF/
 com.notesmaker/mimetype
 .rnd
 
+# --- Local secrets / signing certificates ---
+*.p12
+*.pfx
+*.pem
+*.key
+.env
+.env.*
+
 # --- Scratch ---
 .scratch/
 

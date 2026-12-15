@@ -12,7 +12,7 @@
   --bg-input:  #000000;   /* path / modal inputs: black inset               */
   --fg:        #d0d0d0;   /* primary text / icon color                      */
   --fg-dim:    #8f8f8f;   /* secondary text                                 */
-  --accent:    #2d8ceb;   /* focus / active highlights (Premiere blue)      */
+  --accent:    #1a73e8;   /* focus / active highlights (contrast-safe blue) */
   --border:    #0e0e0e;   /* separators — fixed, NOT host-themed            */
   --border-input:       #303030; /* input outline                           */
   --border-input-hover: #4b4b4b; /* ... on hover                            */
@@ -91,6 +91,8 @@ html, body {
 
 #path-input:hover { border-color: var(--border-input-hover); }
 #path-input:focus { border: 2px solid var(--accent); }
+#path-input:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+.modal-card:focus { outline: none; }
 
 button {
   display: inline-flex;
@@ -111,6 +113,12 @@ button {
 button:hover   { background: var(--overlay); }
 button:active  { background: var(--accent); color: #fff; }
 button:focus   { outline: none; border-color: var(--accent); }
+button:focus-visible,
+.file-row:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+.file-row:focus-visible { outline-offset: -2px; }
 
 button svg { width: 15px; height: 15px; }
 
@@ -152,6 +160,7 @@ button:disabled:hover { background: transparent; }
 }
 
 .pop-label {
+  display: block;
   margin: 4px 0 5px;
   color: var(--fg-dim);
   font-size: 10px;

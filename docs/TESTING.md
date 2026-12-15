@@ -48,6 +48,12 @@ order; §1–§4 are the core.
 - [ ] Open a missing path → *File not found: …*; a file already being
       edited stays open and untouched
 - [ ] Open a > 4 MB text file → refused with its size in the notice
+- [ ] Try invalid Windows paths in the path sheet → each is rejected
+      before any read with its own message: `C:\tmp\a.txt:stream` (ADS
+      colon), `C:\tmp\CON.txt` / `NUL` (reserved device name),
+      `C:\tmp\dot.` / a folder ending in a space, `\\?\C:\tmp\x.txt` and
+      `\\.\C:\tmp\x.txt` (device namespace), `a?b.txt`; `.TXT`, a dotfile
+      (`.gitconfig`) and a relative name still open
 - [ ] Open a **Windows-1251** `.txt`/`.srt` with Cyrillic → text reads
       correctly (no `ÏÐ¸Ð²ÐµÑ‚` garbage); the Ln/Col tooltip says
       Windows-1251
@@ -79,11 +85,22 @@ order; §1–§4 are the core.
       never prompts
 - [ ] A read-only target → *Could not save* notice; buffer stays dirty
       (dot remains)
+- [ ] A > 4 MB buffer cannot be saved → *Could not save … 4 MB* notice;
+      the file on disk is untouched
+- [ ] Edit the open file in another app (or Notepad), then **Save** here →
+      conflict sheet **Overwrite / Reload from disk / Cancel**: Cancel
+      leaves disk+buffer; Reload loads the external version; Overwrite
+      writes the local version. Delete the file externally → conflict
+      sheet without Reload; Overwrite recreates it
+- [ ] Edit while a slow save is in flight, press × and choose **Save** in
+      the guard → the newer edits are on disk and the switch happens only
+      after they are saved
 - [ ] `Tab` in the editor, then **Ctrl+Z** → the insertion is undone and
       the pre-Tab history still works (assigning the value used to wipe
       the undo stack)
 - [ ] Dragging **text** (a selection within the editor) still moves text —
-      only file drags are intercepted
+      only file drags are intercepted; a file drop is ignored while a
+      modal sheet is open
 
 ## 4. New notes & the dirty guard (R2, R3)
 
@@ -165,6 +182,12 @@ order; §1–§4 are the core.
       close it with **×** first → the start page resumes instead
 - [ ] **External** button opens the file in its default Windows app
       (Notepad for `.txt`); disabled for untitled notes
+- [ ] Keyboard/accessibility: Tab reaches recents rows and **Enter/Space**
+      opens them; a modal traps Tab inside its card and returns focus to
+      the trigger on close; `Aa`/release report expanded/collapsed, toggles
+      report pressed/unpressed, errors are announced as alerts and info
+      notices as status (both still hide after ~3 s); Light-host contrast
+      of text/accents is readable
 - [ ] Appearance and wrap settings survive panel reopen
 
 ## 7. Dev-browser pass (no Premiere)
@@ -188,9 +211,11 @@ Serve `com.notesmaker/` over any static server and open it in Chrome/Edge:
 - [ ] In DevTools console: `window.cep_node` exists and
       `cep_node.require('fs')` works (Premiere's embedded Node 12/15/17);
       no bare global `require` is used by the panel
-- [ ] `scripts\build-zxp.ps1` produces `dist\NotesMaker-<version>.zxp`, passes the
-      script's `-verify` check, and unpacks as a valid ZIP with the same
-      files (and **no** `.debug`)
+- [ ] `scripts\build-zxp.ps1` (with `NOTESMAKER_CERT_PASSWORD` or
+      `-CertPassword`) rejects a mismatched `-Version`, verifies the pinned
+      ZXPSignCmd SHA-256, produces `dist\NotesMaker-<version>.zxp`, passes
+      the script's `-verify` check, leaves no staging folder behind, and
+      unpacks as a valid ZIP with the same files (and **no** `.debug`)
 
 ## 9. Automated tests (no Premiere needed)
 
@@ -201,38 +226,50 @@ auto-detected executable):
 
 ```powershell
 node --check com.notesmaker\js\main.js        # syntax
-python tests\static-checks.py               # XML, versions, images, ES2017, id wiring, doc links (also runs in CI)
-node tests\browser-test.mjs                 # full UI against the demo filesystem (CDP); refreshes docs\screenshots\
-node tests\node-backend-test.mjs            # Node backend via a cep_node shim: encodings, EOL, rejections, save-as
+python tests\static-checks.py               # XML, versions, images, ES2017, CSP, id wiring, doc links (also runs in CI)
+node tests\browser-test.mjs                 # full UI against the demo filesystem (CDP); does not touch docs\screenshots\ by default
+node tests\node-backend-test.mjs            # Node backend via a cep_node shim: encodings, EOL, rejections, save-as, races
 ```
+
+CI runs the static checks on Ubuntu and both host suites on a Windows
+runner. Ports are overridable via `NOTESMAKER_TEST_PORT` /
+`NOTESMAKER_TEST_CDP` (defaults: browser suite 8097/9333, node suite
+8098/9334). To regenerate `docs/screenshots/` deliberately, run the
+browser suite with `NOTESMAKER_UPDATE_SCREENSHOTS=1` and commit the
+changed PNGs.
 
 - `tests/static-checks.py` — the CI gate: manifest/`.debug` XML, version
   consistency (the expected version is derived from the top released
   CHANGELOG entry; manifest/build script/index cache-buster/README badge/
   SPEC/`main.js` `CURRENT_VERSION` must match it), screenshot presence,
   CSInterface header, no `?.`/`??`, notice timeout (3000 ms) and
-  dialog-construction guards, scrollbar cursor rules, every
-  `getElementById` target present in `index.html` (no duplicate ids),
-  referenced resources exist, and every relative markdown link —
-  including `#anchor` targets — resolves to a real file/heading.
+  dialog-construction guards, CSP/reveal/4 MB static guards, scrollbar
+  cursor rules, every `getElementById` target present in `index.html` (no
+  duplicate ids), referenced resources exist, and every relative markdown
+  link — including `#anchor` targets — resolves to a real file/heading.
 - `tests/browser-test.mjs` — serves the panel locally and drives headless
   Edge/Chrome via CDP: open/edit/save against the demo filesystem,
   dirty guard (incl. Escape), recents/pins, Aa popover (themes, fonts,
   font size, line spacing, Word Wrap/Status Bar toggles), notice overlay
-  (position, no reflow, 3 s auto-hide), scrollbar cursor swap, path
-  pipeline (relative/quoted/invalid/missing), release popover links,
-  centered empty state, Tab insertion (and its undoability), inert
-  toolbars while a modal sheet is open, and a CDP check that no uncaught
-  page exceptions occur. It also regenerates the
-  screenshots in `docs/screenshots/` — commit them if they changed.
+  (position, no reflow, 3 s auto-hide, ARIA roles), scrollbar cursor swap,
+  path validation (Windows-invalid shapes, `.TXT`, dotfile, UNC),
+  keyboard access (Enter/Space on recents, modal focus trap/return),
+  drop ignored while a sheet is open, demo UTF-8 byte cap, CSP violations,
+  release popover links, centered empty state, Tab insertion (and its
+  undoability), inert toolbars while a modal sheet is open, and a CDP
+  check that no uncaught page exceptions occur.
 - `tests/node-backend-test.mjs` — injects a callback-style `cep_node`
   shim before load so the real Node backend branch runs end-to-end:
   UTF-8 BOM / Windows-1251 → UTF-8 / UTF-16LE round-trips, CRLF/LF
-  preservation, > 4 MB / folder / binary rejections, nested-folder
-  creation, overwrite confirmation, the atomic save (temp file + rename,
-  no temp leftovers, locked-target fallback to an in-place write), the
-  access-denied error text, a deferred Save during an in-flight write,
-  and a stale open being discarded.
+  preservation, > 4 MB (read and write) / folder / binary rejections,
+  post-read size recheck, nested-folder creation, overwrite
+  confirmation, atomic save (unique temp file, fsync before rename, no
+  temp leftovers, awaited unlink before locked-target fallback),
+  external-change/deletion conflict sheet (Cancel/Reload/Overwrite),
+  save-race regressions (edits during an in-flight write, saving a new
+  document while an old write is in flight), sync backend throws,
+  `EvalScript error.` fallback, `exists` EACCES handling, and stale-open
+  discard.
 - What automation cannot cover: the native ExtendScript dialogs and
   real-disk behavior inside Premiere — §0–§6 above remain the manual
   host checklist, and §8 the in-host developer checks.

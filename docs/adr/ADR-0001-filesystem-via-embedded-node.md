@@ -1,6 +1,6 @@
 # ADR-0001: Filesystem access through Premiere's embedded Node, with validated paths and dialog fallbacks
 
-Status: accepted (0.1.0) · Supersedes: none
+Status: accepted (0.1.0) · Amended: Unreleased (Windows path hardening, timestamp stamps / external-change conflict, `execFile` launch) · Supersedes: none
 
 ## Context
 
@@ -28,11 +28,13 @@ exists.
 ## Decision
 
 - **All disk I/O goes through one small callback interface**
-  (`readText/writeText/exists/ensureParentDir/reveal/defaultDir`) with two
-  implementations selected at startup: the Node backend when `cep_node`
-  answers, a localStorage demo backend otherwise. The demo backend exists
-  only so the whole UI can be exercised in a dev browser; inside Premiere
-  it is unreachable.
+  (`readText/writeText/statStamp/exists/ensureParentDir/reveal/defaultDir`)
+  with two implementations selected at startup: the Node backend when
+  `cep_node` answers, a localStorage demo backend otherwise. The demo
+  backend exists only so the whole UI can be exercised in a dev browser;
+  inside Premiere it is unreachable. Reads/writes carry a `{mtimeMs, size}`
+  stamp used to detect external changes before overwriting (demo stamps
+  are `null`).
 - **Native dialogs first, path sheet as fallback.** Open/Save-as try the
   ExtendScript host dialog; cancelled = silent no-op, unavailable/errored
   = a panel-internal path-entry sheet with sensible prefilled defaults.
@@ -42,11 +44,16 @@ exists.
   explains itself instead of failing silently.
 - **Every path funnels through one validator** before any byte is read:
   slash normalization, relative paths resolved against the notes folder
-  (`%USERPROFILE%\Documents\NotesMaker`), quote/control-character rejection,
-  and a plain-text extension allow-list (plus extension-less files).
-  Stored recents are re-validated through the same function on every
-  read. A 4 MB size cap and a folder check happen at `stat` time, before
-  `readFile`; decoded NUL bytes refuse the file as binary.
+  (`%USERPROFILE%\Documents\NotesMaker`), rejection of invalid Windows
+  characters, ADS colons, trailing dots/spaces, reserved device names and
+  `\\?\`/`\\.\` namespaces, and a plain-text extension allow-list (plus
+  extension-less files). Stored recents are re-validated through the same
+  function on every read. A 4 MB **byte** cap applies to reads and writes
+  (a folder/size check happens at `stat` time, the buffer is rechecked
+  after reading, and encoded bytes are capped before writing); decoded NUL
+  bytes refuse the file as binary. Saves are atomic (unique `wx` temp
+  file → `fsync` → `rename`, with an awaited temp cleanup before the
+  locked-target in-place fallback).
 - `--enable-nodejs` is the **only** CEF flag in the manifest: there is no
   remote content, so no iframe/cookie workarounds are needed, and no
   `--mixed-context` — Node stays in its separate context.
@@ -55,8 +62,8 @@ exists.
 
 - Inside Premiere the panel behaves like a real notepad: native dialogs,
   recursive folder creation on save, open-in-default-app via
-  `cmd /c start` (single-argument safe because quotes are rejected by the
-  validator).
+  `execFile('explorer.exe', [path])` — no shell, so cmd metacharacters and
+  `%VARIABLE%` expansion cannot apply.
 - Host quirks degrade gracefully: a broken/missing ExtendScript dialog
   becomes a path sheet, never a dead button.
 - The same UI is fully testable in Edge/Chrome against the demo backend
@@ -64,7 +71,7 @@ exists.
   real-disk paths are host-only) — which also means the panel can be
   screenshot-verified without launching Premiere.
 - Cost: the demo backend is extra code that production never runs, and
-  Windows-shaped paths (`Documents\NotesMaker`, `cmd /c start`) are baked
-  into the Node backend. Both are deliberate: developing blind inside
+  Windows-shaped paths (`Documents\NotesMaker`, `explorer.exe` launch) are
+  baked into the Node backend. Both are deliberate: developing blind inside
   Premiere is worse, and the target platform is Windows-only anyway (see
   ARCHITECTURE §7).

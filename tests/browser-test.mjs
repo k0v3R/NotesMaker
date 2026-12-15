@@ -10,7 +10,7 @@ import http from 'node:http';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { spawn } from 'node:child_process';
+import { spawn, spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -28,8 +28,9 @@ if (!BROWSER) {
   console.error('No Edge/Chrome found. Set NOTESMAKER_BROWSER to the executable path.');
   process.exit(2);
 }
-const PORT = 8097;
-const CDP = 9333;
+const PORT = Number(process.env.NOTESMAKER_TEST_PORT) || 8097;
+const CDP = Number(process.env.NOTESMAKER_TEST_CDP) || 9333;
+const UPDATE_SHOTS = process.env.NOTESMAKER_UPDATE_SCREENSHOTS === '1';
 const SHOTS = path.join(ROOT, 'docs', 'screenshots');
 
 const MIME = { '.html': 'text/html; charset=utf-8', '.css': 'text/css; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.xml': 'text/xml; charset=utf-8' };
@@ -42,7 +43,7 @@ const server = http.createServer((req, res) => {
 });
 await new Promise(r => server.listen(PORT, '127.0.0.1', r));
 
-const profile = path.join(os.tmpdir(), 'cn-edge-profile-test');
+const profile = path.join(os.tmpdir(), 'cn-edge-profile-test-' + process.pid + '-' + Date.now());
 fs.rmSync(profile, { recursive: true, force: true });
 const edge = spawn(BROWSER, [
   '--headless', '--disable-gpu', '--no-sandbox',
@@ -51,6 +52,20 @@ const edge = spawn(BROWSER, [
   '--window-size=420,560',
   'http://127.0.0.1:' + PORT + '/index.html'
 ], { stdio: 'ignore' });
+function stopBrowser() {
+  try {
+    if (process.platform === 'win32') {
+      spawnSync('taskkill', ['/pid', String(edge.pid), '/T', '/F'], { stdio: 'ignore' });
+      const profileName = path.basename(profile);
+      spawnSync('powershell', ['-NoProfile', '-Command',
+        "Get-CimInstance Win32_Process -Filter \"Name='msedge.exe'\" | Where-Object { $_.CommandLine -like '*" + profileName + "*' } | ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }"
+      ], { stdio: 'ignore' });
+    } else {
+      edge.kill('SIGKILL');
+    }
+    try { fs.rmSync(profile, { recursive: true, force: true, maxRetries: 5, retryDelay: 150 }); } catch (e) { /* best effort */ }
+  } catch (e) { /* best effort */ }
+}
 
 let passed = 0, failed = 0;
 function check(name, cond, extra) {
@@ -74,6 +89,7 @@ async function ev(expr) {
   return r.result && r.result.value;
 }
 async function shot(name) {
+  if (!UPDATE_SHOTS) return;
   const r = await send('Page.captureScreenshot', { format: 'png' });
   fs.mkdirSync(SHOTS, { recursive: true });
   fs.writeFileSync(path.join(SHOTS, name), Buffer.from(r.data, 'base64'));
@@ -122,6 +138,8 @@ try {
     await sleep(250);
   }
   await sleep(600);
+  await ev(`window.__cspViolations = []; document.addEventListener('securitypolicyviolation', function (e) { window.__cspViolations.push(e.violatedDirective || e.effectiveDirective || 'unknown'); });`);
+  check('CSP meta present with a no-network policy', await ev(`(() => { const m = document.querySelector('meta[http-equiv="Content-Security-Policy"]'); return !!m && /default-src 'none'/.test(m.content) && /script-src 'self'/.test(m.content) && /connect-src 'none'/.test(m.content); })()`));
 
   check('page loaded, start page visible', await ev(`!document.getElementById('home').classList.contains('hidden')`));
   check('no address row / path input / hint on start page', await ev(`document.getElementById('address') === null && document.getElementById('btn-go') === null && document.getElementById('address-row') === null && !document.querySelector('.home-hint')`));
@@ -366,6 +384,7 @@ try {
   await send('Page.reload');
   for (let i = 0; i < 40; i++) { if ((await ev('document.readyState').catch(() => null)) === 'complete') break; await sleep(250); }
   await sleep(500);
+  await ev(`window.__cspViolations = []; document.addEventListener('securitypolicyviolation', function (e) { window.__cspViolations.push(e.violatedDirective || e.effectiveDirective || 'unknown'); });`);
   check('empty list shows centered empty-state block.', await ev(`(() => { const el = document.querySelector('.home-empty'); if (!el) return false; const r = el.getBoundingClientRect(); const cy = r.top + r.height / 2; const vy = window.innerHeight / 2; return el.textContent.includes('Create or open a file to get started') && Math.abs(cy - vy) < 40 && document.querySelectorAll('.file-row').length === 0; })()`));
 
   // Release popover: two link buttons, no version check anywhere
@@ -382,11 +401,142 @@ try {
   await ev(`document.dispatchEvent(new KeyboardEvent('keydown', {key:'Escape', bubbles:true, cancelable:true}))`);
   check('Escape closes release popover', await ev(`document.getElementById('release-pop').classList.contains('hidden')`));
 
+  // ---- textarea EOL normalisation matches the fast dirty check
+  await ev(`document.getElementById('btn-new').click()`);
+  await sleep(150);
+  const norm = await ev(`(() => { const e = document.getElementById('editor'); e.value = 'a\\r\\nb\\rc'; e.dispatchEvent(new Event('input', {bubbles:true})); return e.value; })()`);
+  check('textarea normalises CRLF/CR to LF for dirty comparisons', norm === 'a\nb\nc', JSON.stringify(norm));
+  await ev(`document.getElementById('btn-close-doc').click()`);
+  await sleep(120);
+  await ev(`document.getElementById('btn-confirm-discard').click()`);
+  await sleep(120);
+
+  // ---- Windows path validation in the path sheet
+  await ev(`document.getElementById('btn-open').click()`);
+  await sleep(150);
+  check('path sheet has a label and aria-describedby wiring', await ev(`!!document.querySelector('label[for="path-input"]') && (document.getElementById('path-input').getAttribute('aria-describedby') || '').indexOf('path-modal-hint') !== -1 && (document.getElementById('path-input').getAttribute('aria-describedby') || '').indexOf('path-modal-error') !== -1`));
+  const badPaths = [
+    ['C:\\Users\\Demo\\Documents\\NotesMaker\\evil.txt:stream', /Colons are only allowed/, 'ADS colon rejected'],
+    ['C:\\Users\\Demo\\Documents\\NotesMaker\\CON.txt', /Reserved Windows device names/, 'reserved device name rejected'],
+    ['NUL', /Reserved Windows device names/, 'bare reserved name rejected'],
+    ['C:\\Users\\Demo\\Documents\\NotesMaker\\dot.', /cannot end with a dot or a space/, 'trailing dot rejected'],
+    ['C:\\Users\\Demo\\Documents\\NotesMaker\\bad \\file.txt', /cannot end with a dot or a space/, 'trailing space in a segment rejected'],
+    ['\\\\?\\C:\\Users\\Demo\\Documents\\NotesMaker\\x.txt', /unsupported characters/, 'extended namespace path rejected'],
+    ['\\\\.\\C:\\Users\\Demo\\Documents\\NotesMaker\\x.txt', /Device-namespace/, 'device namespace path rejected'],
+    ['C:\\Users\\Demo\\Documents\\NotesMaker\\a?b.txt', /unsupported characters/, 'wildcard character rejected']
+  ];
+  for (const [badPath, rx, label] of badPaths) {
+    await ev(`(() => { document.getElementById('path-input').value = ${JSON.stringify(badPath)}; document.getElementById('btn-path-apply').click(); })()`);
+    await sleep(80);
+    const errText = await ev(`document.getElementById('path-modal-error').textContent`);
+    const stillOpen = await ev(`!document.getElementById('modal-path').classList.contains('hidden')`);
+    check('path validation: ' + label, rx.test(errText) && stillOpen, errText);
+  }
+  check('invalid path marks the input aria-invalid', await ev(`document.getElementById('path-input').getAttribute('aria-invalid') === 'true'`));
+  await ev(`document.getElementById('btn-path-cancel').click()`);
+  await sleep(100);
+
+  await ev(`(() => {
+    const m = JSON.parse(localStorage.getItem('notesmaker.demoFiles') || '{}');
+    m['c:\\\\users\\\\demo\\\\documents\\\\notesmaker\\\\upper.txt'] = 'upper';
+    m['c:\\\\users\\\\demo\\\\documents\\\\notesmaker\\\\.gitconfig'] = '[core]\\n';
+    m['c:\\\\users\\\\demo\\\\documents\\\\notesmaker\\\\dropme.txt'] = 'drop';
+    m['c:\\\\users\\\\demo\\\\documents\\\\notesmaker\\\\big-demo.txt'] = 'seed';
+    localStorage.setItem('notesmaker.demoFiles', JSON.stringify(m));
+  })()`);
+  await openViaPathModal('UPPER.TXT');
+  check('uppercase extension is accepted', (await ev(`document.getElementById('doc-title').textContent`)) === 'UPPER.TXT');
+  await ev(`document.getElementById('btn-close-doc').click()`);
+  await sleep(150);
+  await openViaPathModal('.gitconfig');
+  check('dotfile opens as an extension-less text file', (await ev(`document.getElementById('doc-title').textContent`)) === '.gitconfig');
+  await ev(`document.getElementById('btn-close-doc').click()`);
+  await sleep(150);
+  await openViaPathModal('\\\\server\\share\\notes.txt');
+  const missingNotice = await ev(`({ text: document.getElementById('notice').textContent, role: document.getElementById('notice').getAttribute('role'), live: document.getElementById('notice').getAttribute('aria-live') })`);
+  check('UNC path passes validation and fails only as a missing file', /File not found/.test(missingNotice.text) && await ev(`!document.getElementById('home').classList.contains('hidden')`), missingNotice.text);
+  check('error notice uses role=alert and assertive live region', missingNotice.role === 'alert' && missingNotice.live === 'assertive', missingNotice);
+
+  // ---- a file drop is ignored while a modal sheet is open
+  await ev(`document.getElementById('btn-open').click()`);
+  await sleep(150);
+  await ev(`(() => {
+    const evt = new Event('drop', { bubbles: true, cancelable: true });
+    Object.defineProperty(evt, 'dataTransfer', { value: { files: [{ path: 'C:\\\\Users\\\\Demo\\\\Documents\\\\NotesMaker\\\\dropme.txt' }] } });
+    document.dispatchEvent(evt);
+  })()`);
+  await sleep(200);
+  check('drop is ignored while a modal sheet is open', await ev(`!document.getElementById('modal-path').classList.contains('hidden') && document.getElementById('editor-wrap').classList.contains('hidden')`));
+  await ev(`document.getElementById('btn-path-cancel').click()`);
+  await sleep(100);
+
+  // ---- demo backend enforces the 4 MB cap in UTF-8 bytes, not JS characters
+  await openViaPathModal('big-demo.txt');
+  await ev(`(() => { const e = document.getElementById('editor'); e.value = new Array(2097154).join(String.fromCharCode(1103)); e.dispatchEvent(new Event('input', {bubbles:true})); })()`);
+  await ev(`document.getElementById('btn-save').click()`);
+  await sleep(400);
+  const demoNotice = await ev(`document.getElementById('notice').textContent`);
+  const demoStored = await ev(`(JSON.parse(localStorage.getItem('notesmaker.demoFiles') || '{}'))['c:\\\\users\\\\demo\\\\documents\\\\notesmaker\\\\big-demo.txt']`);
+  check('demo backend rejects a >4 MB UTF-8 buffer even below 4M chars', /4 MB/.test(demoNotice) && demoStored === 'seed', demoNotice);
+  check('demo oversized write keeps the buffer dirty', await ev(`!document.getElementById('dirty-dot').classList.contains('hidden')`));
+  await ev(`document.getElementById('btn-close-doc').click()`);
+  await sleep(150);
+  await ev(`document.getElementById('btn-confirm-discard').click()`);
+  await sleep(150);
+
+  // ---- recents row keyboard access, Aa/Release ARIA, modal focus trap/restore
+  const rowInfo = await ev(`(() => { const rows = Array.from(document.querySelectorAll('.file-row')); const r = rows.find(function (x) { return x.querySelector('.row-title').textContent === 'UPPER.TXT'; }); if (!r) return null; const pin = r.querySelectorAll('.row-btn')[1]; return { tab: r.getAttribute('tabindex'), aria: r.getAttribute('aria-label'), pinPressed: pin && pin.getAttribute('aria-pressed') }; })()`);
+  check('recents row is keyboard-focusable with an accessible label', !!rowInfo && rowInfo.tab === '0' && /UPPER\.TXT/.test(rowInfo.aria) && rowInfo.pinPressed === 'false', rowInfo);
+  await ev(`(() => { const rows = Array.from(document.querySelectorAll('.file-row')); const r = rows.find(function (x) { return x.querySelector('.row-title').textContent === 'UPPER.TXT'; }); r.focus(); r.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true })); })()`);
+  await sleep(250);
+  check('recents row opens with Enter', (await ev(`document.getElementById('doc-title').textContent`)) === 'UPPER.TXT');
+  await ev(`document.getElementById('btn-appearance').click()`);
+  check('Aa popover exposes aria-expanded and aria-pressed', await ev(`document.getElementById('btn-appearance').getAttribute('aria-expanded') === 'true' && document.getElementById('btn-wrap').getAttribute('aria-pressed') === 'true'`));
+  await ev(`document.getElementById('btn-wrap').click()`);
+  check('Word Wrap toggle updates aria-pressed', await ev(`document.getElementById('btn-wrap').getAttribute('aria-pressed') === 'false'`));
+  await ev(`document.getElementById('btn-wrap').click()`);
+  await ev(`document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }))`);
+  await sleep(100);
+  await ev(`(() => { const e = document.getElementById('editor'); e.value += '!'; e.dispatchEvent(new Event('input', {bubbles:true})); })()`);
+  await ev(`document.getElementById('btn-save').click()`);
+  await sleep(250);
+  check('saved info notice uses role=status and polite live region', await ev(`document.getElementById('notice').getAttribute('role') === 'status' && document.getElementById('notice').getAttribute('aria-live') === 'polite'`));
+  check('dirty cleared after the keyboard-opened file save', await ev(`document.getElementById('dirty-dot').classList.contains('hidden')`));
+  await ev(`(() => { const e = document.getElementById('editor'); e.value += '?'; e.dispatchEvent(new Event('input', {bubbles:true})); const b = document.getElementById('btn-close-doc'); b.focus(); b.click(); })()`);
+  await sleep(150);
+  check('confirm sheet focuses its primary action', await ev(`document.activeElement.id === 'btn-confirm-primary'`));
+  await ev(`(() => { document.getElementById('btn-confirm-cancel').focus(); document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Tab', bubbles: true, cancelable: true })); })()`);
+  check('modal Tab wraps from last to first control', await ev(`document.activeElement.id === 'btn-confirm-primary'`));
+  await ev(`(() => { document.getElementById('btn-confirm-primary').focus(); document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Tab', bubbles: true, cancelable: true, shiftKey: true })); })()`);
+  check('modal Shift+Tab wraps from first to last control', await ev(`document.activeElement.id === 'btn-confirm-cancel'`));
+  await ev(`document.getElementById('btn-confirm-cancel').click()`);
+  await sleep(150);
+  check('closing a modal returns focus to its trigger', await ev(`document.activeElement && document.activeElement.id === 'btn-close-doc'`));
+  await ev(`document.getElementById('btn-close-doc').click()`);
+  await sleep(150);
+  await ev(`document.getElementById('btn-confirm-discard').click()`);
+  await sleep(150);
+
+  await ev(`document.getElementById('btn-release').click()`);
+  await sleep(120);
+  check('release popover toggles aria-expanded', await ev(`document.getElementById('btn-release').getAttribute('aria-expanded') === 'true'`));
+  await ev(`document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }))`);
+  check('release popover aria-expanded resets on close', await ev(`document.getElementById('btn-release').getAttribute('aria-expanded') === 'false'`));
+
+  // ---- localStorage write failures surface once instead of failing silently
+  await ev(`(() => { window.__origSetItem = Storage.prototype.setItem; Storage.prototype.setItem = function () { throw new Error('quota'); }; const row = document.querySelector('.file-row'); row.querySelectorAll('.row-btn')[1].click(); })()`);
+  await sleep(150);
+  check('localStorage failure shows a one-time settings warning', /local storage/i.test(await ev(`document.getElementById('notice').textContent`)), await ev(`document.getElementById('notice').textContent`));
+  await ev(`Storage.prototype.setItem = window.__origSetItem;`);
+
+  const cspViolations = await ev(`window.__cspViolations || []`);
+  check('no CSP violations during the run', cspViolations.length === 0, cspViolations);
+
   check('no uncaught page exceptions during the run', pageErrors.length === 0, pageErrors.slice(0, 3));
 
   console.log(`\n${passed} passed, ${failed} failed`);
 } finally {
-  try { edge.kill(); } catch (e) {}
+  stopBrowser();
   server.close();
 }
 process.exit(failed ? 1 : 0);

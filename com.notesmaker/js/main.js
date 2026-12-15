@@ -25,7 +25,7 @@
 
   /* Footer tag button tooltip: keep in sync with the manifest bundle
      version — tests/static-checks.py enforces it. */
-  var CURRENT_VERSION = '0.2.8';
+  var CURRENT_VERSION = '0.2.9';
   var AUTHOR_URL = 'https://github.com/k0v3R';
   var RELEASES_URL = 'https://github.com/k0v3R/NotesMaker/releases';
 
@@ -63,6 +63,8 @@
   ];
   var TEXT_EXTS = { '': true };
   TEXT_EXT_LIST.forEach(function (ext) { TEXT_EXTS[ext] = true; });
+
+  var RESERVED_WINDOWS_NAME = /^(con|prn|aux|nul|com[1-9]|lpt[1-9]|conin\$|conout\$)$/i;
 
   var EXT_COLORS = {
     txt: '#2d8ceb', text: '#2d8ceb', '': '#2d8ceb',
@@ -125,17 +127,25 @@
   // --------------------------------------------------------------------- state
 
   /* The file in the editor (null = start page):
-       { path|null, name, ext, savedContent, encodingKind, bom, eol }
+       { path|null, name, ext, savedContent, encodingKind, bom, eol,
+         diskStamp, saving, pendingAfterSave }
      savedContent is the LF-canonical snapshot taken at open/last save;
-     the editor is dirty exactly when its (LF-canonical) text differs. */
+     the editor is dirty exactly when its (LF-canonical) text differs.
+     saving/pendingAfterSave live on the document, never globally, so a
+     write still in flight for an old document can never affect a newer
+     one. diskStamp is the mtime/size seen at open/last save (null when
+     the backend cannot report one, e.g. the demo filesystem). */
   var current = null;
   var noticeTimer = null;
-  var pendingAfterSave = null;   // action queued behind an untitled save
   var confirmState = null;       // callbacks of the open confirm modal
   var pathModalState = null;     // callbacks of the open path modal
-  var saving = false;            // a backend write for `current` is in flight
   var openSeq = 0;               // bumped on every open/new/close; a read that
                                  // reports after it moved is stale and dropped
+  var storageWarned = false;     // localStorage failure notice shown once
+  var statusTimer = null;        // debounced status refresh for large buffers
+  var lastFocusedBeforeModal = null; // focus restored when a sheet closes
+  var EVAL_SCRIPT_TIMEOUT_MS = 120000;
+  var STATUS_DEBOUNCE_CHARS = 128 * 1024;
 
   var appearance = normalizeAppearance(recall('appearance', null));
   var wrap = recall('wrap', true) !== false;
@@ -143,7 +153,16 @@
   // ---------------------------------------------------------- localStorage
 
   function store(key, value) {
-    try { window.localStorage.setItem(STORAGE_PREFIX + key, JSON.stringify(value)); } catch (e) { /* panel still works */ }
+    try {
+      window.localStorage.setItem(STORAGE_PREFIX + key, JSON.stringify(value));
+      return true;
+    } catch (e) {
+      if (!storageWarned) {
+        storageWarned = true;
+        try { showNotice('Settings could not be saved — local storage is unavailable.', true, true); } catch (e2) { /* panel still works */ }
+      }
+      return false;
+    }
   }
 
   function recall(key, fallback) {
@@ -167,6 +186,8 @@
   function showNotice(message, sticky, info) {
     notice.textContent = message;
     notice.classList.toggle('notice-info', !!info);
+    notice.setAttribute('role', info ? 'status' : 'alert');
+    notice.setAttribute('aria-live', info ? 'polite' : 'assertive');
     notice.classList.remove('hidden');
     if (noticeTimer) { clearTimeout(noticeTimer); noticeTimer = null; }
     noticeTimer = setTimeout(function () {
@@ -219,6 +240,47 @@
     }
     if (code === 'ENOSPC') { return fileError(code, 'Disk full — could not save: ' + path); }
     return fileError(code || 'IO', 'Could not access ' + path + (err && err.message ? ' (' + err.message + ')' : ''));
+  }
+
+  /* Runs a callback-style backend call so a synchronous throw becomes a
+     normal error callback and a double callback is ignored. */
+  function callBackend(start, cb) {
+    var done = false;
+    function once(err, a, b) {
+      if (done) { return; }
+      done = true;
+      cb(err, a, b);
+    }
+    try {
+      start(once);
+    } catch (e) {
+      once(e || new Error('Backend call failed.'));
+    }
+  }
+
+  function tooBigError(path, size) {
+    return fileError('TOOBIG', '“' + baseName(path) + '” is ' +
+      Math.round(size / 1024 / 1024 * 10) / 10 +
+      ' MB — the panel opens and saves text files up to 4 MB.');
+  }
+
+  function utf8ByteLength(text) {
+    var value = String(text || '');
+    if (typeof TextEncoder === 'function') {
+      return new TextEncoder().encode(value).length;
+    }
+    var bytes = 0;
+    for (var i = 0; i < value.length; i++) {
+      var code = value.charCodeAt(i);
+      if (code < 0x80) { bytes += 1; }
+      else if (code < 0x800) { bytes += 2; }
+      else if (code >= 0xD800 && code <= 0xDBFF && i + 1 < value.length &&
+               value.charCodeAt(i + 1) >= 0xDC00 && value.charCodeAt(i + 1) <= 0xDFFF) {
+        bytes += 4;
+        i++;
+      } else { bytes += 3; }
+    }
+    return bytes;
   }
 
   /* Bytes → text. UTF-16LE and UTF-8 BOMs are honored; anything else is
@@ -286,44 +348,72 @@
   // ---------------------------------------------------------- filesystem backends
   /*
     One interface, two implementations:
-      readText(path, cb)            cb(err, { text, encodingKind, bom })
-      writeText(path, lfText, enc, bom, eol, cb)   cb(err, effectiveEncoding)
-      exists(path, cb)              cb(null, bool)
+      readText(path, cb)            cb(err, { text, encodingKind, bom, stamp })
+      writeText(path, lfText, enc, bom, eol, cb)   cb(err, effectiveEncoding, stamp)
+      statStamp(path, cb)           cb(err, { mtimeMs, size })
+      exists(path, cb)              cb(err, bool)
       ensureParentDir(path, cb)     cb(err)
       reveal(path, cb)              cb(err)   open in the default editor
       defaultDir()                  notes folder suggested for new files
     Text crossing this boundary is always LF-canonical; EOL conversion and
     encoding happen inside the Node backend (and are identity in demo).
+    stamp is the file's mtime/size used to detect external edits; it is
+    null when the backend cannot provide one (demo filesystem).
   */
 
   var nodeDefaultDir = null;
 
-  /* Save is atomic where the runtime allows it: the bytes land in a
-     sibling temp file first and are then renamed over the target, so a
-     crash mid-write can never truncate the note (fs.writeFile opens the
-     target with truncation — a killed Premiere or a power cut between
-     truncate and write used to leave an empty or partial file). When the
-     target cannot be renamed over — Windows locks it (EPERM/EACCES/EBUSY)
-     or it sits on another device (EXDEV) — the pre-0.2.7 in-place write
-     runs instead. The temp file is removed on every failure path. */
+  /* Save is atomic where the runtime allows it: bytes land in a unique
+     sibling temp file created exclusively (wx), are fsynced to disk, and
+     then renamed over the target so a crash mid-write can never truncate
+     the note. When the target cannot be renamed over — Windows locks it
+     (EPERM/EACCES/EBUSY) or it sits on another device (EXDEV) — the temp
+     file is removed (awaited) and an in-place write runs as a fallback.
+     The temp file is removed on every failure path. */
   function writeAtomic(path, buffer, effective, cb) {
-    var tmp = path + '.notesmaker-tmp';
-    nodeFs.writeFile(tmp, buffer, function (tmpErr) {
-      if (tmpErr) { cb(mapNodeError(tmpErr, path), null); return; }
-      nodeFs.rename(tmp, path, function (renameErr) {
-        if (!renameErr) { cb(null, effective); return; }
-        nodeFs.unlink(tmp, function () { /* best effort — nothing to report */ });
-        if (renameErr.code !== 'EPERM' && renameErr.code !== 'EACCES' &&
-            renameErr.code !== 'EBUSY' && renameErr.code !== 'EXDEV') {
-          cb(mapNodeError(renameErr, path), null);
-          return;
-        }
-        nodeFs.writeFile(path, buffer, function (writeErr) {
-          if (writeErr) { cb(mapNodeError(writeErr, path), null); return; }
-          cb(null, effective);
+    var tmp = path + '.notesmaker-' + Date.now().toString(36) + '-' +
+      Math.floor(Math.random() * 0x7fffffff).toString(36) + '.tmp';
+    function cleanupThen(err, done) {
+      nodeFs.unlink(tmp, function () { done(err); });
+    }
+    nodeFs.writeFile(tmp, buffer, { flag: 'wx' }, function (tmpErr) {
+      if (tmpErr) {
+        var tmpMapped = mapNodeError(tmpErr, path);
+        if (tmpErr.code === 'EEXIST') { cb(tmpMapped, null); return; }
+        cleanupThen(tmpMapped, function (err) { cb(err, null); });
+        return;
+      }
+      nodeFs.open(tmp, 'r+', function (openErr, fd) {
+        if (openErr) { cleanupThen(mapNodeError(openErr, path), function (err) { cb(err, null); }); return; }
+        nodeFs.fsync(fd, function (syncErr) {
+          nodeFs.close(fd, function (closeErr) {
+            var flushErr = syncErr || closeErr;
+            if (flushErr) { cleanupThen(mapNodeError(flushErr, path), function (err) { cb(err, null); }); return; }
+            nodeFs.rename(tmp, path, function (renameErr) {
+              if (!renameErr) { cb(null, effective); return; }
+              nodeFs.unlink(tmp, function () {
+                if (renameErr.code !== 'EPERM' && renameErr.code !== 'EACCES' &&
+                    renameErr.code !== 'EBUSY' && renameErr.code !== 'EXDEV') {
+                  cb(mapNodeError(renameErr, path), null);
+                  return;
+                }
+                nodeFs.writeFile(path, buffer, function (writeErr) {
+                  if (writeErr) { cb(mapNodeError(writeErr, path), null); return; }
+                  cb(null, effective);
+                });
+              });
+            });
+          });
         });
       });
     });
+  }
+
+  function nodeStamp(st) {
+    return {
+      mtimeMs: (st && typeof st.mtimeMs === 'number') ? st.mtimeMs : 0,
+      size: (st && typeof st.size === 'number') ? st.size : 0
+    };
   }
 
   var nodeBackend = {
@@ -331,31 +421,52 @@
       nodeFs.stat(path, function (err, st) {
         if (err) { cb(mapNodeError(err, path), null); return; }
         if (!st.isFile()) { cb(fileError('EISDIR', 'That path is a folder, not a file: ' + path), null); return; }
-        if (st.size > MAX_FILE_BYTES) {
-          cb(fileError('TOOBIG', '“' + baseName(path) + '” is ' + Math.round(st.size / 1024 / 1024 * 10) / 10 +
-            ' MB — the panel opens text files up to 4 MB.'), null);
-          return;
-        }
+        if (st.size > MAX_FILE_BYTES) { cb(tooBigError(path, st.size), null); return; }
+        var stamp = nodeStamp(st);
         nodeFs.readFile(path, function (readErr, buf) {
           if (readErr) { cb(mapNodeError(readErr, path), null); return; }
+          if (buf.length > MAX_FILE_BYTES) { cb(tooBigError(path, buf.length), null); return; }
           var decoded = decodeBytes(buf);
-          cb(null, { text: decoded.text, encodingKind: decoded.encodingKind, bom: decoded.bom });
+          cb(null, {
+            text: decoded.text,
+            encodingKind: decoded.encodingKind,
+            bom: decoded.bom,
+            stamp: stamp
+          });
         });
       });
     },
     writeText: function (path, lfText, encodingKind, bom, eol, cb) {
       var self = this;
       self.ensureParentDir(path, function (dirErr) {
-        if (dirErr) { cb(mapNodeError(dirErr, path), null); return; }
+        if (dirErr) { cb(mapNodeError(dirErr, path), null, null); return; }
         var converted = (eol === '\r\n') ? lfText.replace(/\n/g, '\r\n') : lfText;
         var encoded = encodeText(converted, encodingKind, bom);
-        if (!encoded.buffer) { cb(fileError('IO', 'Node Buffer is unavailable — cannot save.'), null); return; }
-        writeAtomic(path, encoded.buffer, encoded.effective, cb);
+        if (!encoded.buffer) { cb(fileError('IO', 'Node Buffer is unavailable — cannot save.'), null, null); return; }
+        if (encoded.buffer.length > MAX_FILE_BYTES) { cb(tooBigError(path, encoded.buffer.length), null, null); return; }
+        writeAtomic(path, encoded.buffer, encoded.effective, function (writeErr, effective) {
+          if (writeErr) { cb(writeErr, null, null); return; }
+          nodeFs.stat(path, function (stErr, st) {
+            cb(null, effective, (!stErr && st) ? nodeStamp(st) : null);
+          });
+        });
+      });
+    },
+    statStamp: function (path, cb) {
+      nodeFs.stat(path, function (err, st) {
+        if (err) { cb(mapNodeError(err, path), null); return; }
+        if (!st.isFile()) { cb(fileError('EISDIR', 'That path is a folder, not a file: ' + path), null); return; }
+        cb(null, nodeStamp(st));
       });
     },
     exists: function (path, cb) {
       nodeFs.stat(path, function (err, st) {
-        cb(null, !err && !!st && st.isFile());
+        if (err) {
+          if (err.code === 'ENOENT') { cb(null, false); return; }
+          cb(mapNodeError(err, path), false);
+          return;
+        }
+        cb(null, !!(st && st.isFile()));
       });
     },
     ensureParentDir: function (path, cb) {
@@ -364,12 +475,23 @@
       nodeFs.mkdir(dir, { recursive: true }, function (err) { cb(err || null); });
     },
     reveal: function (path, cb) {
-      if (!nodeChild || typeof nodeChild.exec !== 'function') {
+      if (!nodeChild || typeof nodeChild.execFile !== 'function') {
         cb(fileError('IO', 'Opening the default editor is unavailable.'));
         return;
       }
-      // Paths are validated to contain no quotes, so this stays one argument.
-      nodeChild.exec('cmd /c start "" "' + path + '"', function (err) { cb(err || null); });
+      // No shell: explorer.exe receives the validated path as one argument,
+      // so cmd metacharacters and %VARIABLE% expansion never apply.
+      try {
+        nodeChild.execFile('explorer.exe', [path], function (err) {
+          if (err && typeof err.code === 'string' && err.code !== '0') {
+            cb(fileError(err.code, 'Could not open the file in the default editor: ' + err.message));
+            return;
+          }
+          cb(null);
+        });
+      } catch (e) {
+        cb(e || fileError('IO', 'Could not open the file in the default editor.'));
+      }
     },
     defaultDir: function () {
       if (nodeDefaultDir) { return nodeDefaultDir; }
@@ -419,18 +541,23 @@
         return;
       }
       var text = String(map[key]);
-      if (text.length > MAX_FILE_BYTES) {
-        cb(fileError('TOOBIG', 'The file is too large for the panel (4 MB max).'), null);
+      if (utf8ByteLength(text) > MAX_FILE_BYTES) {
+        cb(tooBigError(path, utf8ByteLength(text)), null);
         return;
       }
-      cb(null, { text: text, encodingKind: 'utf8', bom: false });
+      cb(null, { text: text, encodingKind: 'utf8', bom: false, stamp: null });
     },
     writeText: function (path, lfText, encodingKind, bom, eol, cb) {
+      if (utf8ByteLength(lfText) > MAX_FILE_BYTES) {
+        cb(tooBigError(path, utf8ByteLength(lfText)), null, null);
+        return;
+      }
       var map = demoLoad();
       map[String(path).toLowerCase()] = lfText;
       demoSave(map);
-      cb(null, 'utf8');
+      cb(null, 'utf8', null);
     },
+    statStamp: function (path, cb) { cb(null, null); },
     exists: function (path, cb) {
       cb(null, hasOwn(demoLoad(), String(path).toLowerCase()));
     },
@@ -520,15 +647,49 @@
     return defaultDir() + '\\' + s;
   }
 
+  /* Windows-shaped validation shared by every path that enters the panel:
+     drive-relative slashes are already normalised by resolvePath(). */
+  function pathShapeError(path) {
+    if (/["<>|?*\u0000-\u001f\u007f]/.test(path)) {
+      return 'The path contains unsupported characters.';
+    }
+    if (path.slice(0, 2) === '\\\\' &&
+        (path.charAt(2) === '?' || path.charAt(2) === '.')) {
+      return 'Device-namespace paths (\\\\?\\ and \\\\.\\) are not allowed.';
+    }
+    var body = path;
+    if (/^[A-Za-z]:\\/.test(path)) {
+      body = path.slice(3);
+    } else if (path.slice(0, 2) === '\\\\') {
+      body = path.slice(2);
+    }
+    if (body.indexOf(':') !== -1) {
+      return 'Colons are only allowed after the drive letter — alternate data streams are not supported.';
+    }
+    var segments = body.split('\\');
+    for (var i = 0; i < segments.length; i++) {
+      var seg = segments[i];
+      if (!seg || seg === '.' || seg === '..') { continue; }
+      var last = seg.charAt(seg.length - 1);
+      if (last === '.' || last === ' ') {
+        return 'File and folder names cannot end with a dot or a space.';
+      }
+      var base = seg.split('.')[0];
+      if (RESERVED_WINDOWS_NAME.test(base)) {
+        return 'Reserved Windows device names (CON, NUL, COM1, …) cannot be used.';
+      }
+    }
+    return '';
+  }
+
   /* { ok, path, name, ext } or { ok:false, error } — the only door through
      which a path enters the panel (open input, dialogs, stored recents). */
   function parseTextPath(raw) {
     var resolved = resolvePath(raw);
     if (!resolved) { return { ok: false, error: 'Enter a file path.' }; }
-    if (/["\u0000-\u001f\u007f]/.test(resolved)) {
-      return { ok: false, error: 'The path contains unsupported characters.' };
-    }
     var path = resolved.replace(/\\+$/, '');
+    var shapeError = pathShapeError(path);
+    if (shapeError) { return { ok: false, error: shapeError }; }
     var name = baseName(path);
     if (!name || name === '.' || name === '..') {
       return { ok: false, error: 'Enter a file name, not just a folder.' };
@@ -691,15 +852,22 @@
   }
 
   function isDirty() {
-    return !!current && toLF(editor.value) !== current.savedContent;
+    if (!current) { return false; }
+    var value = editor.value;
+    // Fast path: differing lengths can never be equal snapshots. A textarea
+    // normalises CR/CRLF to LF on value assignment and input, so both sides
+    // are LF-canonical here (covered by the browser test suite).
+    if (value.length !== current.savedContent.length) { return true; }
+    return value !== current.savedContent;
   }
 
   function updateDirtyUi() {
     var dirty = isDirty();
+    var busy = !!(current && current.saving);
     dirtyDot.classList.toggle('hidden', !dirty);
     btnSave.classList.toggle('dirty', dirty);
-    btnSave.disabled = !current || saving || (!dirty && !!current.path);
-    btnSaveAs.disabled = !current || saving;
+    btnSave.disabled = !current || busy || (!dirty && !!current.path);
+    btnSaveAs.disabled = !current || busy;
     btnExternal.disabled = !current || !current.path;
   }
 
@@ -752,13 +920,34 @@
       value.length + (value.length === 1 ? ' char' : ' chars');
   }
 
+  /* The status line (line/column + tooltip totals) is O(file) because of
+     the split; small buffers refresh immediately, large ones debounce. */
+  function scheduleStatusUpdate() {
+    if (statusTimer) { clearTimeout(statusTimer); statusTimer = null; }
+    if (!current || editor.value.length <= STATUS_DEBOUNCE_CHARS) {
+      updateStatus();
+      return;
+    }
+    statusTimer = setTimeout(function () {
+      statusTimer = null;
+      updateStatus();
+    }, 80);
+  }
+
   // ----------------------------------------------------------------- opening
 
   function openFile(pathStr, focusEditor) {
     var parsed = parseTextPath(pathStr);
     if (!parsed.ok) { showNotice(parsed.error, true); return; }
     var seq = ++openSeq;
-    backend.readText(parsed.path, function (err, data) {
+    if (statusTimer) { clearTimeout(statusTimer); statusTimer = null; }
+    var slowNotice = setTimeout(function () {
+      if (seq === openSeq) { showNotice('Opening “' + parsed.name + '”…', false, true); }
+    }, 200);
+    callBackend(function (cb) {
+      backend.readText(parsed.path, cb);
+    }, function (err, data) {
+      clearTimeout(slowNotice);
       if (seq !== openSeq) { return; }   // superseded: a newer open/new/close won
       if (err) { showNotice(err.message, true); return; }
       var lfText = toLF(data.text);
@@ -773,7 +962,10 @@
         savedContent: lfText,
         encodingKind: data.encodingKind || 'utf8',
         bom: !!data.bom,
-        eol: /\r\n/.test(data.text) ? '\r\n' : '\n'
+        eol: /\r\n/.test(data.text) ? '\r\n' : '\n',
+        diskStamp: data.stamp || null,
+        saving: false,
+        pendingAfterSave: null
       };
       editor.value = lfText;
       showEditor();
@@ -797,6 +989,7 @@
 
   function createUntitled() {
     openSeq++;   // a still-running read of a previous open must not win
+    if (statusTimer) { clearTimeout(statusTimer); statusTimer = null; }
     current = {
       path: null,
       name: UNTITLED_NAME,
@@ -804,7 +997,10 @@
       savedContent: '',
       encodingKind: 'utf8',
       bom: false,
-      eol: defaultEol()
+      eol: defaultEol(),
+      diskStamp: null,
+      saving: false,
+      pendingAfterSave: null
     };
     editor.value = '';
     store('lastFile', null);
@@ -816,8 +1012,8 @@
 
   function goHomeState() {
     openSeq++;   // a still-running read of a previous open must not win
+    if (statusTimer) { clearTimeout(statusTimer); statusTimer = null; }
     current = null;
-    pendingAfterSave = null;
     editor.value = '';
     store('lastFile', null);
     showHome();
@@ -853,65 +1049,149 @@
 
   function saveCurrent(afterSave) {
     if (!current) { return; }
-    /* A write is already in flight for this document: queue the follow-up
+    /* A write is already in flight for THIS document: queue the follow-up
        action instead of racing it — the in-flight callback picks it up
-       (afterSave || pendingAfterSave) once the bytes have settled. */
-    if (saving) { pendingAfterSave = afterSave || pendingAfterSave; return; }
+       once the bytes have settled. Other documents are independent. */
+    if (current.saving) {
+      if (afterSave) { current.pendingAfterSave = afterSave; }
+      return;
+    }
     if (!current.path) { startSaveAs(afterSave || null); return; }
     if (!isDirty()) { if (afterSave) { afterSave(); } return; }
     writeCurrentTo(current.path, afterSave || null);
   }
 
+  function sameStamp(a, b) {
+    return !!a && !!b && a.size === b.size && a.mtimeMs === b.mtimeMs;
+  }
+
   function writeCurrentTo(path, afterSave) {
     if (!current) { return; }
     var parsed = parseTextPath(path);
-    if (!parsed.ok) { pendingAfterSave = null; showNotice(parsed.error, true); return; }
+    if (!parsed.ok) { current.pendingAfterSave = null; showNotice(parsed.error, true); return; }
     /* The write is bound to THIS document, but the user may close it or
        switch files while the bytes are in flight — the callback below
        must never adopt another file's identity, snapshot or queued
        follow-up. */
     var doc = current;
-    var lfText = toLF(editor.value);
-    saving = true;
+    if (doc.saving) {
+      if (afterSave) { doc.pendingAfterSave = afterSave; }
+      return;
+    }
+    doc.pendingAfterSave = afterSave || null;
+    var samePath = !!doc.path && pathKey(parsed.path) === pathKey(doc.path);
+    if (!samePath || !doc.diskStamp || typeof backend.statStamp !== 'function') {
+      performWrite(doc, parsed, afterSave || null);
+      return;
+    }
+    /* Before overwriting an existing file, verify it still matches the
+       version we opened/last saved. A mismatch (or deletion) raises a
+       conflict sheet instead of silently clobbering external edits. */
+    doc.saving = true;
     updateDirtyUi();
-    backend.writeText(parsed.path, lfText, doc.encodingKind, doc.bom, doc.eol,
-      function (err, effective) {
-        saving = false;
-        if (current !== doc) {
-          pendingAfterSave = null;   // queued for a document that is gone
-          updateDirtyUi();
-          if (err) {
-            showNotice('Could not save “' + parsed.name + '”: ' + err.message, true);
-          } else {
-            upsertFile(parsed.path);   // the bytes landed; list the file
-          }
-          return;
-        }
+    callBackend(function (cb) {
+      backend.statStamp(parsed.path, cb);
+    }, function (err, stamp) {
+      if (current !== doc) {
+        doc.saving = false;
+        doc.pendingAfterSave = null;
+        updateDirtyUi();
+        return;
+      }
+      if (err && err.code !== 'ENOENT') {
+        doc.saving = false;
+        doc.pendingAfterSave = null;
+        updateDirtyUi();
+        showNotice('Could not save “' + parsed.name + '”: ' + err.message, true);
+        return;
+      }
+      doc.saving = false;
+      if (err && err.code === 'ENOENT') {
+        showWriteConflict(doc, parsed, doc.pendingAfterSave, true);
+        return;
+      }
+      if (!sameStamp(doc.diskStamp, stamp)) {
+        showWriteConflict(doc, parsed, doc.pendingAfterSave, false);
+        return;
+      }
+      performWrite(doc, parsed, doc.pendingAfterSave);
+    });
+  }
+
+  function showWriteConflict(doc, parsed, afterSave, deleted) {
+    doc.saving = false;
+    updateDirtyUi();
+    showConfirm({
+      text: deleted
+        ? '“' + parsed.name + '” was deleted from disk while you were editing. Save anyway and recreate it?'
+        : '“' + parsed.name + '” changed on disk since it was opened. Overwrite it with your version?',
+      primaryLabel: 'Overwrite',
+      onPrimary: function () {
+        if (current !== doc) { return; }
+        performWrite(doc, parsed, doc.pendingAfterSave || afterSave);
+      },
+      onDiscard: deleted ? null : function () {
+        doc.pendingAfterSave = null;
+        openFile(parsed.path, false);
+      },
+      discardLabel: 'Reload from disk',
+      onCancel: function () { doc.pendingAfterSave = null; }
+    });
+  }
+
+  function performWrite(doc, parsed, afterSave) {
+    if (current !== doc) { return; }
+    var lfText = toLF(editor.value);
+    doc.saving = true;
+    updateDirtyUi();
+    callBackend(function (cb) {
+      backend.writeText(parsed.path, lfText, doc.encodingKind, doc.bom, doc.eol, cb);
+    }, function (err, effective, stamp) {
+      doc.saving = false;
+      if (current !== doc) {
+        doc.pendingAfterSave = null;
+        updateDirtyUi();
         if (err) {
-          pendingAfterSave = null;
-          updateDirtyUi();
           showNotice('Could not save “' + parsed.name + '”: ' + err.message, true);
-          return;
-        }
-        var wasEncoding = doc.encodingKind;
-        current.path = parsed.path;
-        current.name = parsed.name;
-        current.ext = parsed.ext;
-        if (effective) { current.encodingKind = effective; }
-        if (effective === 'utf8' && wasEncoding === 'windows-1251') { current.bom = false; }
-        current.savedContent = lfText;
-        upsertFile(parsed.path);
-        store('lastFile', parsed.path);
-        updateDocBar();
-        var next = afterSave || pendingAfterSave;
-        pendingAfterSave = null;
-        if (wasEncoding === 'windows-1251' && effective === 'utf8') {
-          showNotice('Saved ' + parsed.name + ' as UTF-8 (the file was Windows-1251).', false, true);
         } else {
-          showNotice('Saved ' + parsed.name, false, true);
+          upsertFile(parsed.path);   // the bytes landed; list the file
         }
-        if (next) { next(); }
-      });
+        return;
+      }
+      if (err) {
+        doc.pendingAfterSave = null;
+        updateDirtyUi();
+        showNotice('Could not save “' + parsed.name + '”: ' + err.message, true);
+        return;
+      }
+      var wasEncoding = doc.encodingKind;
+      doc.path = parsed.path;
+      doc.name = parsed.name;
+      doc.ext = parsed.ext;
+      if (effective) { doc.encodingKind = effective; }
+      if (effective === 'utf8' && wasEncoding === 'windows-1251') { doc.bom = false; }
+      doc.diskStamp = stamp || null;
+      doc.savedContent = lfText;
+      upsertFile(parsed.path);
+      store('lastFile', parsed.path);
+      updateDocBar();
+      var next = afterSave || doc.pendingAfterSave;
+      doc.pendingAfterSave = null;
+      if (wasEncoding === 'windows-1251' && effective === 'utf8') {
+        showNotice('Saved ' + parsed.name + ' as UTF-8 (the file was Windows-1251).', false, true);
+      } else {
+        showNotice('Saved ' + parsed.name, false, true);
+      }
+      if (next) {
+        if (toLF(editor.value) !== lfText) {
+          // The buffer changed while the write was in flight: save the
+          // newer text first, then run the queued action on that result.
+          writeCurrentTo(doc.path, next);
+        } else {
+          next();
+        }
+      }
+    });
   }
 
   function suggestedSaveName() {
@@ -920,15 +1200,21 @@
   }
 
   function startSaveAs(afterSave) {
-    if (!current || saving) { return; }
-    pendingAfterSave = afterSave || null;
+    if (!current) { return; }
+    var doc = current;
+    if (doc.saving) {
+      if (afterSave) { doc.pendingAfterSave = afterSave; }
+      return;
+    }
+    doc.pendingAfterSave = afterSave || null;
     if (IS_NODE) {
       nativeSaveDialog(suggestedSaveName(), function (result) {
+        if (current !== doc) { return; }
         if (result === null) { showSaveAsModal(); return; }       // dialog unavailable
-        if (!result) { pendingAfterSave = null; return; }          // user cancelled
+        if (!result) { doc.pendingAfterSave = null; return; }      // user cancelled
         var parsed = parseTextPath(result);
-        if (!parsed.ok) { pendingAfterSave = null; showNotice(parsed.error, true); return; }
-        handleSaveAsTarget(withTxtExtension(parsed), afterSave || null);
+        if (!parsed.ok) { doc.pendingAfterSave = null; showNotice(parsed.error, true); return; }
+        handleSaveAsTarget(withTxtExtension(parsed), doc.pendingAfterSave);
       });
       return;
     }
@@ -936,15 +1222,18 @@
   }
 
   function showSaveAsModal() {
+    var doc = current;
+    if (!doc) { return; }
     showPathModal({
       title: 'Save as',
       applyLabel: 'Save',
       initial: defaultDir() + '\\' + suggestedSaveName(),
       hint: 'Full path of the file. A missing extension is added as .txt.',
       onApply: function (parsed) {
-        handleSaveAsTarget(withTxtExtension(parsed), pendingAfterSave);
+        if (current !== doc) { return; }
+        handleSaveAsTarget(withTxtExtension(parsed), doc.pendingAfterSave);
       },
-      onCancel: function () { pendingAfterSave = null; }
+      onCancel: function () { doc.pendingAfterSave = null; }
     });
   }
 
@@ -953,14 +1242,27 @@
       writeCurrentTo(parsed.path, afterSave);
       return;
     }
-    backend.exists(parsed.path, function (err, exists) {
+    var doc = current;
+    callBackend(function (cb) {
+      backend.exists(parsed.path, cb);
+    }, function (err, exists) {
+      if (current !== doc) { return; }
+      if (err) {
+        if (doc) { doc.pendingAfterSave = null; }
+        updateDirtyUi();
+        showNotice('Could not check whether “' + parsed.name + '” exists: ' + err.message, true);
+        return;
+      }
       if (exists) {
         showConfirm({
           text: '“' + parsed.name + '” already exists — overwrite it?',
           primaryLabel: 'Overwrite',
-          onPrimary: function () { writeCurrentTo(parsed.path, afterSave); },
+          onPrimary: function () {
+            if (current !== doc) { return; }
+            writeCurrentTo(parsed.path, afterSave);
+          },
           onDiscard: null,
-          onCancel: function () { pendingAfterSave = null; }
+          onCancel: function () { if (doc) { doc.pendingAfterSave = null; } }
         });
         return;
       }
@@ -976,20 +1278,48 @@
   function evalScript(script, cb) {
     var cs = getCSInterface();
     if (!cs) { cb(null); return; }
+    var settled = false;
+    var timer = setTimeout(function () {
+      if (settled) { return; }
+      settled = true;
+      cb(null);
+    }, EVAL_SCRIPT_TIMEOUT_MS);
+    function finish(result) {
+      if (settled) { return; }
+      settled = true;
+      clearTimeout(timer);
+      cb(typeof result === 'string' ? result : '');
+    }
     try {
-      cs.evalScript(script, function (result) {
-        cb(typeof result === 'string' ? result : '');
-      });
-    } catch (e) { cb(null); }
+      cs.evalScript(script, finish);
+    } catch (e) {
+      if (!settled) {
+        settled = true;
+        clearTimeout(timer);
+        cb(null);
+      }
+    }
   }
 
   function escapeForScriptString(s) {
-    return String(s || '').replace(/\\/g, '\\\\').replace(/'/g, "\\'").replace(/[\r\n]/g, ' ');
+    return String(s || '')
+      .replace(/\\/g, '\\\\')
+      .replace(/"/g, '\\"')
+      .replace(/'/g, "\\'")
+      .replace(/\r/g, '\\r')
+      .replace(/\n/g, '\\n');
   }
 
   function nativeResult(result, cb) {
+    if (result === 'EvalScript error.') { cb(null); return; }
     if (typeof result === 'string' && result.slice(0, 4) === 'ERR:') { cb(null); return; }
     cb(result || '');
+  }
+
+  function safeNativeSaveName(defaultName) {
+    var name = baseName(String(defaultName || UNTITLED_FILE));
+    var parsed = parseTextPath(defaultDir() + '\\' + name);
+    return (parsed.ok && parsed.name) ? parsed.name : UNTITLED_FILE;
   }
 
   /* Windows filter expression for the Open dialog: ONE description
@@ -1029,9 +1359,10 @@
     // passing a file name there puts it into the dialog's "type" field
     // instead of the name field. The instance form saveDlg() is the one
     // that presets the file name: new File(name).saveDlg(prompt, filter).
+    var safeName = safeNativeSaveName(defaultName);
     var script = '(function(){try{var f=new File("' +
-      escapeForScriptString(defaultName) + '");' +
-      'var r=f.saveDlg("Save as","' + escapeForScriptString(saveDialogFilter(defaultName)) + '");' +
+      escapeForScriptString(safeName) + '");' +
+      'var r=f.saveDlg("Save as","' + escapeForScriptString(saveDialogFilter(safeName)) + '");' +
       'if(!r||!r.fsName)return "";return r.fsName;}catch(e){return "ERR:"+e.message;}})()';
     evalScript(script, function (result) {
       if (result === null) { cb(null); return; }
@@ -1065,7 +1396,10 @@
       showNotice('Save the file first — an untitled note has no file to open yet.');
       return;
     }
-    backend.reveal(current.path, function (err) {
+    var path = current.path;
+    callBackend(function (cb) {
+      backend.reveal(path, cb);
+    }, function (err) {
       if (err) { showNotice('Could not open the file in the default editor.', true); }
     });
   }
@@ -1076,24 +1410,76 @@
     return !modalOverlay.classList.contains('hidden');
   }
 
+  function modalCard() {
+    if (!modalConfirm.classList.contains('hidden')) { return modalConfirm; }
+    if (!modalPath.classList.contains('hidden')) { return modalPath; }
+    return null;
+  }
+
+  function focusableIn(root) {
+    var nodes = root.querySelectorAll('button:not([disabled]), input:not([disabled]), [tabindex]:not([tabindex="-1"])');
+    var out = [];
+    for (var i = 0; i < nodes.length; i++) {
+      if (nodes[i].offsetParent !== null) { out.push(nodes[i]); }
+    }
+    return out;
+  }
+
+  function trapModalTab(event) {
+    var card = modalCard();
+    if (!card) { return; }
+    var list = focusableIn(card);
+    if (!list.length) {
+      event.preventDefault();
+      try { card.focus(); } catch (e) { /* noop */ }
+      return;
+    }
+    var first = list[0];
+    var last = list[list.length - 1];
+    var active = document.activeElement;
+    if (event.shiftKey) {
+      if (active === first || !card.contains(active)) {
+        event.preventDefault();
+        last.focus();
+      }
+    } else if (active === last || !card.contains(active)) {
+      event.preventDefault();
+      first.focus();
+    }
+  }
+
+  function rememberFocusBeforeModal() {
+    if (!anyModalOpen()) { lastFocusedBeforeModal = document.activeElement; }
+  }
+
   function hideModals() {
+    var hadOpen = anyModalOpen();
     modalOverlay.classList.add('hidden');
     modalConfirm.classList.add('hidden');
     modalPath.classList.add('hidden');
     confirmState = null;
     pathModalState = null;
     document.body.classList.remove('modal-open');
+    var restore = lastFocusedBeforeModal;
+    lastFocusedBeforeModal = null;
+    if (hadOpen && restore && typeof restore.focus === 'function' &&
+        restore !== document.body &&
+        (restore === document.documentElement || document.documentElement.contains(restore))) {
+      try { restore.focus(); } catch (e) { /* noop */ }
+    }
   }
 
   function showConfirm(options) {
     /* A sheet displacing another sheet counts as cancelling it: its
        onCancel runs (clearing any queued save flow) before the new one
        takes over. */
+    rememberFocusBeforeModal();
     if (pathModalState && pathModalState.onCancel) { pathModalState.onCancel(); }
     confirmState = options;
     pathModalState = null;
     confirmText.textContent = options.text;
     btnConfirmPrimary.textContent = options.primaryLabel || 'Save';
+    btnConfirmDiscard.textContent = options.discardLabel || 'Discard';
     btnConfirmDiscard.classList.toggle('hidden', !options.onDiscard);
     modalPath.classList.add('hidden');
     modalConfirm.classList.remove('hidden');
@@ -1114,6 +1500,7 @@
 
   function showPathModal(options) {
     /* Displaced confirm sheet: a sheet replacing another sheet cancels it. */
+    rememberFocusBeforeModal();
     if (confirmState && confirmState.onCancel) { confirmState.onCancel(); }
     pathModalState = options;
     confirmState = null;
@@ -1121,6 +1508,7 @@
     pathModalHint.textContent = options.hint || '';
     pathModalError.textContent = '';
     pathModalError.classList.add('hidden');
+    pathInput.setAttribute('aria-invalid', 'false');
     btnPathApply.textContent = options.applyLabel || 'Open';
     pathInput.value = options.initial || '';
     modalConfirm.classList.add('hidden');
@@ -1143,6 +1531,7 @@
     if (!parsed.ok) {
       pathModalError.textContent = parsed.error;
       pathModalError.classList.remove('hidden');
+      pathInput.setAttribute('aria-invalid', 'true');
       pathInput.focus();
       return;
     }
@@ -1186,6 +1575,8 @@
       var row = document.createElement('div');
       row.className = 'file-row';
       row.setAttribute('role', 'listitem');
+      row.setAttribute('tabindex', '0');
+      row.setAttribute('aria-label', file.name + ' — ' + file.path);
       row.title = file.path;
 
       var icon = document.createElement('span');
@@ -1227,6 +1618,7 @@
       pin.className = 'row-btn' + (file.pinned ? ' pinned' : '');
       pin.title = file.pinned ? 'Unpin' : 'Pin (keep at the top of the list)';
       pin.setAttribute('aria-label', pin.title);
+      pin.setAttribute('aria-pressed', file.pinned ? 'true' : 'false');
       pin.innerHTML = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"/></svg>';
       pin.addEventListener('click', function (event) {
         event.stopPropagation();
@@ -1238,6 +1630,13 @@
 
       row.addEventListener('click', function () {
         requestOpenPath(file.path, true);
+      });
+      row.addEventListener('keydown', function (event) {
+        if (event.target !== row) { return; }
+        if (event.key === 'Enter' || event.key === ' ') {
+          event.preventDefault();
+          requestOpenPath(file.path, true);
+        }
       });
 
       fileList.appendChild(row);
@@ -1349,11 +1748,15 @@
   function renderAppearanceUi() {
     var swatches = appearancePop.querySelectorAll('[data-theme]');
     for (var i = 0; i < swatches.length; i++) {
-      swatches[i].classList.toggle('active', swatches[i].getAttribute('data-theme') === appearance.theme);
+      var themeOn = swatches[i].getAttribute('data-theme') === appearance.theme;
+      swatches[i].classList.toggle('active', themeOn);
+      swatches[i].setAttribute('aria-pressed', themeOn ? 'true' : 'false');
     }
     var segs = appearancePop.querySelectorAll('[data-font]');
     for (var j = 0; j < segs.length; j++) {
-      segs[j].classList.toggle('active', segs[j].getAttribute('data-font') === appearance.font);
+      var fontOn = segs[j].getAttribute('data-font') === appearance.font;
+      segs[j].classList.toggle('active', fontOn);
+      segs[j].setAttribute('aria-pressed', fontOn ? 'true' : 'false');
     }
     setToggleState(btnShowStatus, appearance.showStatus);
     updateLineUi();
@@ -1363,6 +1766,7 @@
      accent-filled = on, plain = off; the label never changes. */
   function setToggleState(btn, on) {
     btn.classList.toggle('active', !!on);
+    btn.setAttribute('aria-pressed', on ? 'true' : 'false');
   }
 
   function setShowStatus(on) {
@@ -1377,6 +1781,7 @@
     var on = (typeof show === 'boolean') ? show : appearancePop.classList.contains('hidden');
     appearancePop.classList.toggle('hidden', !on);
     btnAppearance.classList.toggle('active', on);
+    btnAppearance.setAttribute('aria-expanded', on ? 'true' : 'false');
   }
 
   function applyWrap() {
@@ -1404,6 +1809,7 @@
     var on = (typeof show === 'boolean') ? show : releasePop.classList.contains('hidden');
     releasePop.classList.toggle('hidden', !on);
     btnRelease.classList.toggle('active', on);
+    btnRelease.setAttribute('aria-expanded', on ? 'true' : 'false');
     if (on) { toggleAppearancePop(false); }
   }
 
@@ -1474,7 +1880,8 @@
       root.setProperty('--bg', cssColor(panel));
       root.setProperty('--bg-toolbar', cssColor(panel));
       root.setProperty('--fg', dark ? '#d0d0d0' : '#2b2b2b');
-      root.setProperty('--fg-dim', dark ? '#8f8f8f' : '#6e6e6e');
+      root.setProperty('--fg-dim', dark ? '#8f8f8f' : '#5a5a5a');
+      root.setProperty('--danger', dark ? '#e5804b' : '#9a3d0c');
       root.setProperty('--overlay', dark ? 'rgba(255,255,255,0.08)' : 'rgba(0,0,0,0.06)');
       root.setProperty('--overlay-soft', dark ? 'rgba(255,255,255,0.06)' : 'rgba(0,0,0,0.05)');
       root.setProperty('--overlay-strong', dark ? 'rgba(255,255,255,0.10)' : 'rgba(0,0,0,0.08)');
@@ -1500,7 +1907,7 @@
       try { editor.setSelectionRange(start + text.length, start + text.length); } catch (e2) { /* noop */ }
     }
     updateDirtyUi();
-    updateStatus();
+    scheduleStatusUpdate();
   }
 
   /* No keyboard shortcuts by design: Ctrl+N/O/S and friends belong to
@@ -1514,7 +1921,10 @@
       if (!appearancePop.classList.contains('hidden')) { toggleAppearancePop(false); return; }
       if (!releasePop.classList.contains('hidden')) { toggleReleasePop(false); return; }
     }
-    if (anyModalOpen()) { return; }
+    if (anyModalOpen()) {
+      if (event.key === 'Tab') { trapModalTab(event); }
+      return;
+    }
 
     // Tab inserts a tab character instead of moving focus out of the editor.
     if (event.key === 'Tab' && event.target === editor) {
@@ -1593,12 +2003,12 @@
     homePanel.addEventListener('contextmenu', function (event) { event.preventDefault(); });
 
     // Editor: dirty state + caret position follow every edit and move.
-    editor.addEventListener('input', function () { updateDirtyUi(); updateStatus(); });
+    editor.addEventListener('input', function () { updateDirtyUi(); scheduleStatusUpdate(); });
     editor.addEventListener('mousemove', onEditorMouseMove);
     editor.addEventListener('mouseleave', function () { editor.style.cursor = ''; });
-    editor.addEventListener('click', updateStatus);
-    editor.addEventListener('keyup', updateStatus);
-    editor.addEventListener('select', updateStatus);
+    editor.addEventListener('click', scheduleStatusUpdate);
+    editor.addEventListener('keyup', scheduleStatusUpdate);
+    editor.addEventListener('select', scheduleStatusUpdate);
 
     // Modals: buttons, Enter in the path field, backdrop click = cancel.
     btnConfirmPrimary.addEventListener('click', function () { closeConfirm('primary'); });
@@ -1619,14 +2029,19 @@
     // does not, tell the user to use Open (its path sheet accepts a typed
     // path). Only FILE drags are intercepted — text drags (e.g. moving a
     // selection inside the editor) keep the browser's default behavior.
+    // File drops are ignored while a modal sheet is open.
     document.addEventListener('dragover', function (event) {
       var types = event.dataTransfer && event.dataTransfer.types;
-      if (types && types.indexOf && types.indexOf('Files') !== -1) { event.preventDefault(); }
+      if (types && types.indexOf && types.indexOf('Files') !== -1) {
+        event.preventDefault();
+        if (anyModalOpen() && event.dataTransfer) { event.dataTransfer.dropEffect = 'none'; }
+      }
     });
     document.addEventListener('drop', function (event) {
       var files = event.dataTransfer && event.dataTransfer.files;
       if (!files || !files.length) { return; }   // not a file drag: default behavior
       event.preventDefault();
+      if (anyModalOpen()) { return; }
       var dropped = files[0];
       var droppedPath = dropped && (dropped.path || '');
       if (droppedPath) {

@@ -8,7 +8,7 @@ Open, create, edit and save text files — scripts, shot lists, subtitle
 drafts, voiceover notes — right inside the editing UI, without switching
 windows.
 
-[![Version](https://img.shields.io/badge/version-0.2.8-2d8ceb?style=flat-square)](https://github.com/k0v3R/NotesMaker/releases)
+[![Version](https://img.shields.io/badge/version-0.2.9-2d8ceb?style=flat-square)](https://github.com/k0v3R/NotesMaker/releases)
 [![CI](https://github.com/k0v3R/NotesMaker/actions/workflows/ci.yml/badge.svg)](https://github.com/k0v3R/NotesMaker/actions/workflows/ci.yml)
 [![License](https://img.shields.io/badge/license-MIT-2d8ceb?style=flat-square)](LICENSE)
 [![Platform](https://img.shields.io/badge/platform-Windows-0078D4?style=flat-square)](docs/INSTALL.md)
@@ -41,7 +41,7 @@ files on disk, edited in place, with the recents list one click away.
 |---|---|---|
 | 📝 | **Real text files** | Open any plain-text file via the browse dialog (supported types only), drag-and-drop, or a typed path; create new notes in the panel. `.txt .md .srt .vtt .cue .log .csv .json .xml` and friends (≤ 4 MB). |
 | 🕐 | **Start page with recents & pins** | Last 10 unpinned files, most recent first; pinned files never expire and stay on top. Hover a row for **×** (remove from recents — the file is untouched) and **★** (pin). |
-| 💾 | **Honest saving** | Explicit save from the toolbar; unsaved changes are marked with a dot and guarded — closing, opening or creating over a dirty buffer asks first. Saves are atomic (a crash mid-write cannot truncate the file). Line endings (CRLF/LF), UTF-8 BOM and UTF-16LE are preserved; legacy Windows-1251 files open correctly and are re-saved as UTF-8 with a notice. |
+| 💾 | **Honest saving** | Explicit save from the toolbar; unsaved changes are marked with a dot and guarded — closing, opening or creating over a dirty buffer asks first. Saves are atomic (`wx` temp file + `fsync` + rename; a crash mid-write cannot truncate the file), and a file changed or deleted on disk before Save triggers an Overwrite / Reload / Cancel sheet instead of being clobbered. Line endings (CRLF/LF), UTF-8 BOM and UTF-16LE are preserved; legacy Windows-1251 files open correctly and are re-saved as UTF-8 with a notice. |
 | 🎨 | **Editor appearance** | The **Aa** popover: Dark (default) / Light / Sepia themes, Sans / Serif / Mono fonts, Word Wrap + Status Bar toggles, font size 10–32 px, line spacing 1–3 — applied live, persisted between sessions. |
 | 🧭 | **Premiere look** | Panel chrome auto-matches the host theme (uniform surfaces); the editor scrollbar is thin and square like Premiere's. `Ln/Col | chars` status in the bottom bar, one-click open in the system editor. |
 | 🔒 | **Zero network** | No requests, no accounts, no telemetry. The panel only ever touches files you point it at, through Premiere's embedded Node runtime. (The start page's tag button just links to the author and releases pages.) |
@@ -110,8 +110,12 @@ To remove: `scripts\uninstall.ps1`. For ZXP packaging details see
    how many others you open. On reopen the panel resumes the last file.
 
 > Only plain-text files are opened (by extension allow-list, plus a
-> binary-content check): up to 4 MB. Files are read and written as UTF-8,
-> UTF-16LE (BOM) or Windows-1251 (decoded on open, re-saved as UTF-8).
+> binary-content check): up to 4 MB bytes on read **and** write. Files are
+> read and written as UTF-8, UTF-16LE (BOM) or Windows-1251 (decoded on
+> open, re-saved as UTF-8). Windows-unsafe paths (ADS colons, reserved
+> device names, trailing dots/spaces, `\\?\`) are rejected, and if the
+> file changes on disk before a save the panel asks Overwrite / Reload /
+> Cancel instead of clobbering it.
 
 ## How it works
 
@@ -123,14 +127,18 @@ separate context — the panel only ever sees `window.cep_node`):
 - **Open** — the host's native file dialog via ExtendScript
   (`File.openDialog`), falling back to a path-entry sheet; drag-and-drop
   uses `file.path` when CEF provides it. Every path is validated
-  (plain-text extension, no stray characters) before a single byte is read.
-- **Read** — `fs.stat` (folder/size guards) + `fs.readFile`, decoded as
-  UTF-16LE / UTF-8 (BOM honored) / Windows-1251. Line endings are detected
-  and restored on save.
-- **Save** — `fs.mkdir` (recursive) + an **atomic write** (sibling temp
-  file + `fs.rename`; in-place fallback only if the target is locked) with
-  the original encoding/EOL/BOM. Outside Premiere (dev browser) a localStorage demo
-  filesystem stands in so the whole UI can be exercised without the host.
+  (plain-text extension, no stray characters, no Windows-unsafe path
+  shapes) before a single byte is read.
+- **Read** — `fs.stat` (folder/size guards) + `fs.readFile` with a
+  post-read size check, decoded as UTF-16LE / UTF-8 (BOM honored) /
+  Windows-1251. Line endings are detected and restored on save.
+- **Save** — `fs.mkdir` (recursive) + an **atomic write** (unique `wx`
+  temp file + `fsync` + `fs.rename`; in-place fallback only if the target
+  is locked) with the original encoding/EOL/BOM and a 4 MB byte cap. A
+  pre-save stamp check asks Overwrite / Reload from disk / Cancel if the
+  file changed or was deleted externally. Outside Premiere (dev browser) a
+  localStorage demo filesystem stands in so the whole UI can be exercised
+  without the host.
 
 There is no remote content and **no network activity at all** (the release
 popover's links open in your default browser when clicked). The full
@@ -155,6 +163,8 @@ See [docs/PRIVACY.md](docs/PRIVACY.md) for the exact local-state inventory.
   anything that is not strict UTF-8, Windows-1251. Other legacy code
   pages (cp1252, Latin-2, …) decode as Windows-1251 (mojibake) and are
   re-saved as UTF-8 on save.
+- External-change detection compares mtime/size, not file content hashes:
+  an external edit that preserves both size and timestamp is not detected.
 - Windows only (the install/build scripts are PowerShell). The panel itself
   is plain HTML/JS and would load on macOS with a manual copy + debug mode,
   except for paths, the default notes folder and the system-editor command,

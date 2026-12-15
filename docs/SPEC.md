@@ -1,6 +1,6 @@
 # Functional Specification — Notes Maker
 
-Version: 0.2.8 · Status: implemented · Panel ID: `com.notesmaker.panel`
+Version: 0.2.9 · Status: implemented · Panel ID: `com.notesmaker.panel`
 
 ## 1. Purpose
 
@@ -64,11 +64,19 @@ narrow: one file at a time, plain text only, explicit saving, no network.
 - Every path — from dialog, drop, sheet, or the stored recents — passes
   through one validator (`parseTextPath`): unsupported characters and
   folder-shaped inputs are rejected with an inline notice before any read.
+  The Windows-shaped checks reject `< > : " | ? *`, control characters,
+  NTFS alternate-data-stream colons (`file.txt:stream`), path segments
+  ending in a dot or space, reserved device names (`CON`, `PRN`, `AUX`,
+  `NUL`, `COM1`–`COM9`, `LPT1`–`LPT9`, `CONIN$`/`CONOUT$`, with or without
+  an extension), and `\\?\` / `\\.\` device-namespace prefixes. Relative
+  paths (resolved against the notes folder), drive-relative forms,
+  extension-less files and dotfiles (`.gitconfig`) remain supported.
 - Accepted extensions: `txt text md markdown log srt vtt cue ass csv tsv
   json xml html htm ini cfg conf yaml yml` — and extension-less files.
   Other extensions are rejected (*Only plain-text files…*); a file whose
   decoded text contains NUL bytes is rejected as binary; folders and
-  files over **4 MB** are rejected with a specific notice.
+  files over **4 MB** are rejected with a specific notice (the same byte
+  cap applies when saving, including BOM and CRLF expansion).
 - A failed open never disturbs the currently edited file.
 
 ### 3.2 Reading: encoding and line endings
@@ -104,7 +112,8 @@ narrow: one file at a time, plain text only, explicit saving, no network.
 
 ### 3.4 Saving
 - **Save** writes the buffer to the file's path when it has one;
-  it is disabled while the buffer is clean. For an untitled note, Save goes
+  it is disabled while the buffer is clean (an untitled note keeps Save
+  enabled to start Save as). For an untitled note, Save goes
   through Save as.
 - **Save as…** asks the host via ExtendScript
   `new File(name).saveDlg(prompt, filter)` — the instance form is what
@@ -118,14 +127,25 @@ narrow: one file at a time, plain text only, explicit saving, no network.
 - Encodings round-trip: UTF-8 BOM and UTF-16LE are re-encoded faithfully;
   a Windows-1251 source is re-saved as **UTF-8** (JavaScript cannot encode
   Windows-1251) and the saved notice says so.
-- **Writes are atomic**: the bytes land in a sibling temp file that is
-  renamed over the target, so an interrupted save cannot truncate the
-  file (a locked target falls back to an in-place write). A save is
-  bound to the document that started it — closing or switching the file
-  while a write is in flight never applies the result to the wrong
-  document, and a second Save clicked in the meantime is deferred until
-  the first settles. A slow open likewise cannot clobber a newer
-  document: a stale read is discarded.
+- **Writes are atomic**: the bytes land in a unique sibling temp file
+  created exclusively, are flushed with `fsync`, and then renamed over the
+  target, so an interrupted save cannot truncate the file (a locked
+  target falls back to an in-place write after the temp file is removed).
+- **External changes are detected**: the panel remembers the target's
+  mtime/size from open/last save. If the file changed on disk before a
+  save, a sheet asks **Overwrite** / **Reload from disk** / **Cancel**;
+  if it was deleted, the sheet offers Overwrite (recreate) or Cancel.
+  Reload replaces the buffer with the disk contents and drops the local
+  edits; Cancel keeps the buffer dirty and the disk file untouched.
+- A save is bound to the document that started it — closing or switching
+  the file while a write is in flight never applies the result to the
+  wrong document, and an old document's write cannot suppress a newer
+  document's save. If edits arrive in the current document while its
+  write is in flight and a follow-up switch is queued (Save in the
+  unsaved-changes sheet), the newer buffer is saved first and the switch
+  runs only after that succeeds. A slow open likewise cannot clobber a
+  newer document: a stale read is discarded, and a read taking longer
+  than ~200 ms shows an *Opening …* info notice.
 - Every successful save confirms inline (*Saved \<name\>*), updates the
   recents list and the resume pointer, and clears the dirty state.
   Write errors (denied, disk full, missing folder) surface as a notice
@@ -199,10 +219,11 @@ narrow: one file at a time, plain text only, explicit saving, no network.
 
 ### 3.9 Open in the system editor
 - The external-link button opens the current file in its default Windows
-  application (`cmd /c start`), so a note can jump to Notepad/VS Code with
-  one click. Disabled for untitled notes (nothing on disk yet). Outside
-  Premiere it shows an error notice — the demo backend cannot reach the
-  system's file associations.
+  application (launched without a shell: `execFile('explorer.exe', [path])`,
+  so no cmd metacharacter or `%VARIABLE%` expansion applies), so a note
+  can jump to Notepad/VS Code with one click. Disabled for untitled notes
+  (nothing on disk yet). Outside Premiere it shows an error notice — the
+  demo backend cannot reach the system's file associations.
 
 ### 3.10 Keyboard
 - The panel defines **no keyboard shortcuts** — `Ctrl+N/O/S` and friends
@@ -211,7 +232,12 @@ narrow: one file at a time, plain text only, explicit saving, no network.
 - What remains is basic input behavior, not shortcuts: **Enter** submits
   the path sheet, **Escape** closes the modal sheets (cancelling their
   pending action) or either popover (Aa / release), and **Tab** in the
-  editor inserts a tab at the caret.
+  editor inserts a tab at the caret. Recents rows are focusable and open
+  on **Enter**/**Space**; modal sheets trap Tab inside the card and
+  return focus to their trigger when closed. Toggle/expansion states are
+  exposed via `aria-pressed` / `aria-expanded`, and notices via
+  `role="status"` (info) or `role="alert"` (errors, still auto-hidden
+  after 3 s).
 
 ### 3.11 Release button & links
 - On the **start page only**, the bottom bar's right side holds a
@@ -230,16 +256,18 @@ narrow: one file at a time, plain text only, explicit saving, no network.
 | Situation | Behavior |
 |---|---|
 | Non-text extension (`.mp4`, `.docx`, …) | Inline notice *Only plain-text files…*, nothing reads |
+| Invalid Windows path (ADS colon, trailing dot/space, reserved name, `\\?\`) | Inline notice explaining the rule; nothing reads or writes |
 | Binary content in a `.txt` | Notice *looks like binary data*, nothing opens |
-| File over 4 MB | Notice with the size; refused before reading |
+| File over 4 MB (read or write) | Notice with the size; refused before reading/saving |
 | Folder path | Notice *That path is a folder, not a file* |
 | Missing file | Notice *File not found: \<path\>*; edited file (if any) untouched |
+| File changed or deleted externally before save | Overwrite / Reload from disk / Cancel sheet; disk file untouched until Overwrite |
 | Access denied / file in use / disk full on save | Notice with the reason (auto-hides after 3 s); buffer stays dirty |
-| Crash mid-write | The save is atomic (temp file + rename): the previous file contents survive |
+| Crash mid-write | The save is atomic (unique temp file + fsync + rename): the previous file contents survive |
 | Native dialog unavailable (dev browser / host quirk) | Path-entry sheet fallback with sensible defaults |
 | User cancels native Save/Open dialog | Silent no-op; a queued switch (after Save) is abandoned, buffer stays dirty |
 | Unsaved buffer + close/open/new | Save / Discard / Cancel sheet; Cancel keeps everything |
-| localStorage unavailable | Panel works; recents/appearance/wrap persistence silently disabled |
+| localStorage unavailable | Panel works; a one-time notice says settings could not be saved; recents/appearance/wrap persistence disabled |
 | Windows-1251 file | Opens decoded; next save writes UTF-8 and the notice says so |
 | Panel too narrow | Toolbar icons stay; titles/paths ellipsis-truncate; the 240 px minimum keeps the bottom-bar status, release button and Aa clear of the edge buttons |
 
@@ -251,7 +279,7 @@ narrow: one file at a time, plain text only, explicit saving, no network.
 | Manifest | CSXS version 5.0, `RequiredRuntime` CSXS 6.0 |
 | Engine | CEP's CEF: Chromium 74 (CEP 10) … Chromium 99 (CEP 12) + embedded Node 12–17 (`--enable-nodejs`) |
 | JS baseline | ES2017 — no optional chaining / nullish coalescing (Chromium < 80) |
-| OS | Windows 10/11 (PowerShell install/build scripts; Windows paths, `cmd /c start`) |
+| OS | Windows 10/11 (PowerShell install/build scripts; Windows paths, `explorer.exe` via `execFile` for the default editor) |
 
 ## 6. Privacy
 

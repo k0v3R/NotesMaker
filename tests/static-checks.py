@@ -11,7 +11,7 @@ Static checks for the Notes Maker repository (no host needed):
 - Adobe CSInterface.js header intact
 - ES2017 baseline: no optional chaining (?.), no nullish coalescing (??)
 - index.html <-> main.js wiring: no duplicate ids; every
-  getElementById('...') target exists in the HTML
+  getElementById('...') target exists in the HTML; CSP present
 - local resources referenced from index.html / the manifest exist
 - every relative markdown link in the docs resolves to a real file,
   and `#anchor` targets in local .md files match a real heading
@@ -128,6 +128,13 @@ check(f"all {len(wanted)} JS getElementById targets exist in index.html",
       not missing, missing)
 check("popover data-theme buttons present", 'data-theme="' in index_html)
 check("popover data-font buttons present", 'data-font="' in index_html)
+check("index.html declares a no-network CSP",
+      'Content-Security-Policy' in index_html and "default-src 'none'" in index_html
+      and "script-src 'self'" in index_html and "connect-src 'none'" in index_html)
+check("reveal launches without a shell (execFile, no cmd /c start)",
+      "cmd /c start" not in main_js and "execFile('explorer.exe'" in main_js)
+check("read and write paths both enforce MAX_FILE_BYTES",
+      main_js.count("MAX_FILE_BYTES") >= 4 and "tooBigError" in main_js)
 
 # --- Local resources referenced by index.html / manifest ---------------------
 refs = re.findall(r'(?:href|src)="([^"]+)"', index_html)

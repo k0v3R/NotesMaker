@@ -2,8 +2,10 @@
 <html lang="en">
 <head>
   <meta charset="utf-8">
+  <meta http-equiv="Content-Security-Policy"
+        content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'none'; base-uri 'none'; form-action 'none'">
   <title>Notes Maker</title>
-  <link rel="stylesheet" href="css/style.css?v=028">
+  <link rel="stylesheet" href="css/style.css?v=029">
 </head>
 <body>
   <div id="app">
@@ -39,12 +41,13 @@
       <!-- Notice strip (saved confirmations, errors, …): absolutely
            positioned at the viewport's bottom edge, directly above the
            bottom bar — it overlays the content and never shifts layout. -->
-      <div id="notice" class="hidden"></div>
+      <div id="notice" class="hidden" role="status" aria-live="polite"></div>
 
       <!-- Modal sheet: unsaved-changes confirmation / path entry (open or
            save-as fallback). One overlay, one card shown at a time. -->
       <div id="modal-overlay" class="hidden">
-        <div id="modal-confirm" class="modal-card hidden" role="dialog" aria-label="Unsaved changes">
+        <div id="modal-confirm" class="modal-card hidden" role="dialog" aria-modal="true"
+             aria-label="Unsaved changes" tabindex="-1">
           <p id="confirm-text"></p>
           <div class="modal-actions">
             <button id="btn-confirm-primary" type="button" class="primary-btn">Save</button>
@@ -52,11 +55,13 @@
             <button id="btn-confirm-cancel" type="button">Cancel</button>
           </div>
         </div>
-        <div id="modal-path" class="modal-card hidden" role="dialog" aria-label="File path">
-          <div class="pop-label" id="path-modal-title">Save as</div>
-          <input id="path-input" type="text" spellcheck="false" autocomplete="off">
+        <div id="modal-path" class="modal-card hidden" role="dialog" aria-modal="true"
+             aria-labelledby="path-modal-title" tabindex="-1">
+          <label class="pop-label" id="path-modal-title" for="path-input">Save as</label>
+          <input id="path-input" type="text" spellcheck="false" autocomplete="off"
+                 aria-describedby="path-modal-hint path-modal-error" aria-invalid="false">
           <p id="path-modal-hint"></p>
-          <p id="path-modal-error" class="hidden"></p>
+          <p id="path-modal-error" class="hidden" role="alert"></p>
           <div class="modal-actions">
             <button id="btn-path-apply" type="button" class="primary-btn">Save</button>
             <button id="btn-path-cancel" type="button">Cancel</button>
@@ -89,25 +94,27 @@
       <span class="spacer"></span>
 
       <span id="doc-status" title=""></span>
-      <button id="btn-release" type="button" title="Notes Maker" aria-label="Notes Maker releases">
+      <button id="btn-release" type="button" title="Notes Maker" aria-label="Notes Maker releases"
+              aria-haspopup="dialog" aria-expanded="false">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M20.59 13.41 11 3H4v7l9.59 9.59a2 2 0 0 0 2.82 0l4.18-4.18a2 2 0 0 0 0-2.82z"/><circle cx="7.5" cy="7.5" r="1" fill="currentColor" stroke="none"/></svg>
       </button>
-      <button id="btn-appearance" type="button" title="Editor appearance" aria-label="Editor appearance">Aa</button>
+      <button id="btn-appearance" type="button" title="Editor appearance" aria-label="Editor appearance"
+              aria-haspopup="dialog" aria-expanded="false">Aa</button>
     </div>
 
     <!-- Editor appearance popover (theme · font · font size · line spacing · Word Wrap/Status Bar) -->
     <div id="appearance-pop" class="hidden" role="dialog" aria-label="Editor appearance">
       <div class="pop-label">Theme</div>
       <div class="pop-row">
-        <button class="theme-swatch" data-theme="light" type="button" title="Light" aria-label="Light"></button>
-        <button class="theme-swatch" data-theme="sepia" type="button" title="Sepia" aria-label="Sepia"></button>
-        <button class="theme-swatch" data-theme="dark" type="button" title="Dark" aria-label="Dark"></button>
+        <button class="theme-swatch" data-theme="light" type="button" title="Light" aria-label="Light" aria-pressed="false"></button>
+        <button class="theme-swatch" data-theme="sepia" type="button" title="Sepia" aria-label="Sepia" aria-pressed="false"></button>
+        <button class="theme-swatch" data-theme="dark" type="button" title="Dark" aria-label="Dark" aria-pressed="false"></button>
       </div>
       <div class="pop-label">Font</div>
       <div class="pop-row">
-        <button class="seg-btn" data-font="sans" type="button">Sans</button>
-        <button class="seg-btn" data-font="serif" type="button">Serif</button>
-        <button class="seg-btn" data-font="mono" type="button">Mono</button>
+        <button class="seg-btn" data-font="sans" type="button" aria-pressed="false">Sans</button>
+        <button class="seg-btn" data-font="serif" type="button" aria-pressed="false">Serif</button>
+        <button class="seg-btn" data-font="mono" type="button" aria-pressed="false">Mono</button>
       </div>
       <div class="pop-label">Font size</div>
       <div class="pop-row">
@@ -123,8 +130,8 @@
       </div>
       <div class="pop-label">Display</div>
       <div class="pop-row pop-row--pair">
-        <button id="btn-wrap" type="button" class="seg-btn toggle-btn active" title="Word wrap on — click to scroll horizontally" aria-label="Word wrap">Word Wrap</button>
-        <button id="btn-show-status" type="button" class="seg-btn toggle-btn active" title="Show Ln/Col and the character count in the bottom bar" aria-label="Status bar">Status Bar</button>
+        <button id="btn-wrap" type="button" class="seg-btn toggle-btn active" title="Word wrap on — click to scroll horizontally" aria-label="Word wrap" aria-pressed="true">Word Wrap</button>
+        <button id="btn-show-status" type="button" class="seg-btn toggle-btn active" title="Show Ln/Col and the character count in the bottom bar" aria-label="Status bar" aria-pressed="true">Status Bar</button>
       </div>
     </div>
 
@@ -139,6 +146,6 @@
 
   </div>
   <script src="js/CSInterface.js"></script>
-  <script src="js/main.js?v=028"></script>
+  <script src="js/main.js?v=029"></script>
 </body>
 </html>

@@ -87,16 +87,17 @@ Single vanilla ES2017 module, no dependencies. Areas:
 
 | Area | Notes |
 |---|---|
-| Path pipeline | `parseTextPath()`/`resolvePath()` — the only door for paths: slash normalization, relative → notes-folder resolution, extension allow-list, character rejection |
-| Filesystem backends | `nodeBackend` (real `fs`) and `demoBackend` (localStorage, dev browser only) behind one callback interface (§3) |
+| Path pipeline | `parseTextPath()`/`resolvePath()` — the only door for paths: slash normalization, relative → notes-folder resolution, extension allow-list, character rejection, and Windows-shape checks (no invalid chars/colons/ADS, no trailing dot/space segments, no reserved device names, no `\\?\`/`\\.\` namespaces) |
+| Filesystem backends | `nodeBackend` (real `fs`) and `demoBackend` (localStorage, dev browser only) behind one callback interface (§3); `callBackend()` turns synchronous backend throws into error callbacks and guards against double callbacks |
 | Encoding/EOL | `decodeBytes()`/`encodeText()` — UTF-16LE/UTF-8 BOM, strict-UTF-8 → Windows-1251 fallback; LF-canonical editor text, original EOL restored on write |
-| Session | `current` — the open file's `{path, name, ext, savedContent, encodingKind, bom, eol}`; dirty = editor text ≠ saved snapshot |
-| Files store | `getFiles/persistFiles/normalizeFiles` — `{path, name, pinned, openedAt}`; pinned first, most-recent rest, unpinned capped at 10 |
-| Save flows | `saveCurrent/writeCurrentTo/startSaveAs/handleSaveAsTarget` — native `new File(name).saveDlg(prompt, filter)` first (name preset + `*.txt`-style type), path-sheet fallback, overwrite confirmation (§4) |
+| Session | `current` — the open file's `{path, name, ext, savedContent, encodingKind, bom, eol, diskStamp, saving, pendingAfterSave}`; dirty = editor text ≠ saved snapshot; write/save state is per-document |
+| Files store | `getFiles/persistFiles/normalizeFiles` — `{path, name, pinned, openedAt}`; pinned first, most-recent rest, unpinned capped at 10; localStorage write failures surface once |
+| Save flows | `saveCurrent/writeCurrentTo/performWrite/startSaveAs/handleSaveAsTarget` — native `new File(name).saveDlg(prompt, filter)` first (name preset + `*.txt`-style type), path-sheet fallback, overwrite confirmation, external-change conflict sheet (§4) |
 | Dirty guard | `guardUnsaved()` — one confirmation sheet for close/open/new; a cancelled Save-as abandons the queued switch |
 | Appearance | `applyAppearance()` — theme presets, Sans/Serif/Mono, font size 10–32, line spacing 1–3, [Word Wrap]/[Status Bar] toggles at the popover bottom, CSS vars on `#editor-wrap`; `applyWrap()`/`updateStatus()` render the toggles' effects |
-| Theming | `applyHostTheme()` via CSInterface — uniform chrome, live on `ThemeColorChanged` |
-| Host dialogs | `nativeOpenDialog/nativeSaveDialog` — ExtendScript `File.openDialog(prompt, filter)` (supported extensions only) and `new File(name).saveDlg(prompt, filter)` (name preset + type) via `evalScript`; protocol `''` = cancelled, `null` = unavailable (fallback) |
+| Performance | `isDirty()` compares lengths first; `scheduleStatusUpdate()` debounces the O(file) status calculation for large buffers |
+| Theming | `applyHostTheme()` via CSInterface — uniform chrome, live on `ThemeColorChanged`; contrast-safe accent/dim/danger tones per dark/light host |
+| Host dialogs | `nativeOpenDialog/nativeSaveDialog` — ExtendScript `File.openDialog(prompt, filter)` (supported extensions only) and `new File(name).saveDlg(prompt, filter)` (name preset + type) via `evalScript` with escaped string literals, once-guarded callbacks and a timeout; protocol `''` = cancelled, `null` = unavailable (fallback, including the host's `"EvalScript error."` reply) |
 | Release popover | `toggleReleasePop()` (start page only) + `openAuthor()`/`openReleases()` — two plain links (author profile, releases page) opened in the default browser via `cep.util.openURLInDefaultBrowser`; no update check, no network from the panel |
 
 `CSInterface.js` is Adobe's wrapper over the CEP runtime's `window.cep` /
@@ -108,28 +109,38 @@ All file access goes through one small callback interface with two
 implementations, selected once at startup by whether `cep_node` answered:
 
 ```
-readText(path, cb)                          cb(err, { text, encodingKind, bom })
-writeText(path, lfText, enc, bom, eol, cb)  cb(err, effectiveEncoding)
-exists(path, cb)                            cb(null, bool)
+readText(path, cb)                          cb(err, { text, encodingKind, bom, stamp })
+writeText(path, lfText, enc, bom, eol, cb)  cb(err, effectiveEncoding, stamp)
+statStamp(path, cb)                         cb(err, { mtimeMs, size })
+exists(path, cb)                            cb(err, bool)
 ensureParentDir(path, cb)                   cb(err)      ← mkdir recursive
 reveal(path, cb)                            cb(err)      ← default editor
 defaultDir()                                notes folder for relative paths
 ```
 
 - **Node backend** (inside Premiere): `fs.stat` guards (is-file, ≤ 4 MB)
-  before `fs.readFile`; writes are **atomic** — `fs.mkdir(dir, {recursive:true})`,
-  then a sibling temp file + `fs.rename` over the target (a locked target
-  falls back to an in-place write; the temp file never survives a
-  failure), with a Node `Buffer` encoded per the source file. A save is
-  bound to the document that started it: closing or switching the file
-  mid-write never adopts another file's identity, and a slow open cannot
-  clobber a newer document.
-  `reveal` runs `cmd /c start "" "<path>"` — safe because the path
-  validator rejects embedded quotes, so the path is exactly one argument.
+  before `fs.readFile`; the size is checked again on the actual buffer
+  after reading (TOCTOU). Writes are **atomic** — `fs.mkdir(dir,
+  {recursive:true})`, an encoded `Buffer` checked against the same 4 MB
+  cap, then a unique sibling temp file created with `flag: 'wx'`, written,
+  `fsync`ed, closed and `fs.rename`d over the target (a locked target
+  removes the temp file — awaited — and falls back to an in-place write).
+  Every read/write also carries a `{mtimeMs, size}` stamp; `statStamp()`
+  feeds the external-change check before overwriting (§4), and
+  `exists()` propagates real errors instead of treating them as `false`.
+  A save is bound to the document that started it: closing or switching
+  the file mid-write never adopts another file's identity or resets a
+  newer document's save state, edits arriving mid-write are saved before
+  a queued switch, and a slow open cannot clobber a newer document.
+  `reveal` launches `explorer.exe` via `execFile` with the validated path
+  as a single argument — no shell, so cmd metacharacters and `%VAR%`
+  expansion never apply.
 - **Demo backend** (dev browser only): the same interface over a
   path→text map in localStorage, seeded once with three sample files so
   the start page is clickable without a host. It is never used inside
-  Premiere, and encoding/EOL are identity there.
+  Premiere, encoding/EOL are identity there, and its 4 MB cap counts
+  UTF-8 bytes via `TextEncoder` (not JS characters); stamps are `null`
+  so external-change detection is inactive in the dev browser.
 
 Text crossing the interface is always **LF-canonical**; EOL conversion
 happens inside the Node backend's write, so the editor, the dirty check
@@ -144,8 +155,11 @@ Save button
   │                                          └─ cancelled ───► abort (pending switch dropped)
   ├─ clean buffer ──────────► no-op (Save button disabled)
   └─ dirty, has path ───────► writeCurrentTo(path)
-                                   └─ err ─► notice (auto-hides in 3 s), stays dirty
-                                   └─ ok ─► snapshot := buffer, recents+resume, notice
+                                   ├─ stamp differs / file missing ─► Overwrite / Reload / Cancel
+                                   ├─ err ─► notice (auto-hides in 3 s), stays dirty
+                                   └─ ok ─► snapshot := written text, stamp := new stamp,
+                                            recents+resume, notice; if the buffer changed
+                                            mid-write and a switch is queued, save it first
 
 Save as… (target chosen)
   ├─ target == own path ────► writeCurrentTo (no prompt)
@@ -160,6 +174,10 @@ Save/Discard/Cancel form; **Save** there calls `saveCurrent(proceed)`, so
 *successful* write — including through a chained Save-as dialog. A cancelled
 dialog clears the queue and leaves the dirty buffer untouched
 ([ADR-0002](adr/ADR-0002-explicit-save-and-encoding.md)).
+In an external-change conflict sheet, **Overwrite** writes the local buffer
+and continues any queued switch, **Reload from disk** replaces the buffer
+with the disk version (cancelling the queued switch), and **Cancel** keeps
+the buffer dirty and the disk file untouched.
 
 ## 5. Data & persistence
 
@@ -175,7 +193,9 @@ All state is in the extension's CEP localStorage profile (per-user, on disk):
 
 Network activity: **none.** The panel itself makes no requests of any
 kind (the release popover's two links open in the default browser when
-clicked). Everything is local files and this localStorage state.
+clicked). Everything is local files and this localStorage state. A
+localStorage write failure (quota / unavailable) shows one non-blocking
+notice and leaves the panel working in memory.
 
 ## 6. Distribution model
 
@@ -185,12 +205,15 @@ Two paths, both from the same source:
    `%APPDATA%\Adobe\CEP\extensions\com.notesmaker` (folder name = extension
    ID) and sets `PlayerDebugMode=1` (HKCU, CSXS 9–14), the standard way to
    run personal unsigned panels.
-2. **ZXP** — `scripts/build-zxp.ps1` signs a `%TEMP%` staging copy of
-   `com.notesmaker/` (the `.debug` file stays out of the package, and the
-   signer's leftovers land in the staging copy, not the repository) into a
-   `dist\NotesMaker-<version>.zxp` with Adobe's ZXPSignCmd (auto-downloaded
-   from a pinned commit, self-signed cert cached in `%TEMP%`) for machines
-   where debug mode is not an option.
+2. **ZXP** — `scripts/build-zxp.ps1` validates `-Version` against
+   `CSXS/manifest.xml`, downloads Adobe's ZXPSignCmd from a pinned commit
+   only after matching a pinned SHA-256 (cached in `%TEMP%`), requires the
+   certificate password from `-CertPassword` / `NOTESMAKER_CERT_PASSWORD`,
+   and signs a `%TEMP%` staging copy of `com.notesmaker/` (the `.debug`
+   file stays out of the package, and the signer's leftovers land in the
+   staging copy, not the repository) into a `dist\NotesMaker-<version>.zxp`
+   with a self-signed cert cached in `%TEMP%` for machines where debug
+   mode is not an option. The staging copy is removed even on failure.
 
 ## 7. Compatibility notes
 
@@ -200,9 +223,13 @@ Two paths, both from the same source:
   every targeted Chromium; Node's `Buffer` is the encoding fallback.
 - The manifest is deliberately conservative (version 5.0 / runtime 6.0) so
   the same build loads across PPRO 14.4 → current releases.
-- `fs.mkdir(..., {recursive:true})` and `fs.rename` are supported by the
-  embedded Node versions (12/15/17) this panel targets.
+- `fs.mkdir(..., {recursive:true})`, `fs.fsync`, `fs.rename`, `fs.open` and
+  `fs.writeFile` with `flag: 'wx'` are supported by the embedded Node
+  versions (12/15/17) this panel targets.
 - Windows-shaped assumptions are explicit: backslash paths, drive letters,
-  `Documents\NotesMaker` default folder, `cmd /c start` for the default
-  editor. The panel code would run on macOS only after path/command
-  adaptation; the scripts are PowerShell regardless.
+  `Documents\NotesMaker` default folder, `explorer.exe` via `execFile` for
+  the default editor. The panel code would run on macOS only after
+  path/command adaptation; the scripts are PowerShell regardless.
+- The panel page carries a restrictive CSP (`default-src 'none'`,
+  `script-src 'self'`, `style-src 'self'`, `connect-src 'none'`) and
+  relies on no inline scripts or remote resources.

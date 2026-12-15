@@ -67,11 +67,12 @@ in `docs/SPEC.md`; user-visible changes in `CHANGELOG.md` under
 - Automated tests in `tests/` (see
   [docs/TESTING.md §9](docs/TESTING.md#9-automated-tests-no-premiere-needed)):
   `python tests\static-checks.py` (the CI gate — XML, version sync,
-  ES2017 baseline, id wiring, doc links), `node tests\browser-test.mjs`
-  (full UI in headless Edge/Chrome against the demo filesystem; also
-  refreshes `docs/screenshots/`), and `node tests\node-backend-test.mjs`
-  (encodings/EOL/rejections through a `cep_node` shim; needs Edge or
-  Chrome installed as well).
+  ES2017 baseline, CSP/id wiring, doc links), `node tests\browser-test.mjs`
+  (full UI in headless Edge/Chrome against the demo filesystem; does not
+  modify `docs/screenshots/` unless `NOTESMAKER_UPDATE_SCREENSHOTS=1`),
+  and `node tests\node-backend-test.mjs` (encodings/EOL/rejections/save
+  races through a `cep_node` shim; needs Edge or Chrome installed as well).
+  CI runs static checks on Ubuntu and both host suites on Windows.
 - Manual checklist in [docs/TESTING.md](docs/TESTING.md) — §7 in a dev
   browser, §0–§6 inside Premiere (the host-dialog and real-filesystem
   paths can only be verified there). Before opening a PR, walk at minimum

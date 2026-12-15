@@ -22,36 +22,42 @@ a release is a commit on `main` (with every version spot in sync), a
 ```powershell
 node --check com.notesmaker/js/main.js
 python tests/static-checks.py
-node tests/browser-test.mjs       # rewrites docs/screenshots/ — commit if the UI changed
+node tests/browser-test.mjs       # UI suite; does not modify docs/screenshots/
 node tests/node-backend-test.mjs
+# only when the UI actually changed, refresh screenshots deliberately:
+$env:NOTESMAKER_UPDATE_SCREENSHOTS = '1'; node tests/browser-test.mjs
 ```
 
-(CI also runs the first two on every push. The Node suites
-need Node ≥ 22 and a local Edge/Chrome.)
+(CI runs static checks on Ubuntu and both host suites on a Windows
+runner on every push. The suites need Node ≥ 22 and a local Edge/Chrome.)
 
 - [ ] All four commands pass.
 - [ ] Manual pass inside Premiere: [TESTING.md](TESTING.md) §0–§6
       (host dialogs and real-disk behavior cannot be automated).
-- [ ] `docs/screenshots/` in the commit match the release UI (the
-      browser suite regenerates them; restore them if the bytes changed
-      without a visual change).
+- [ ] `docs/screenshots/` in the commit match the release UI (refresh
+      them with `NOTESMAKER_UPDATE_SCREENSHOTS=1` only when the UI
+      actually changed).
 
 ## 3. Build
+
+Set `NOTESMAKER_CERT_PASSWORD` (or pass `-CertPassword`) and run:
 
 ```powershell
 powershell -ExecutionPolicy Bypass -File scripts\build-zxp.ps1
 ```
 
-Produces `dist\NotesMaker-<version>.zxp` (gitignored). The script
-verifies the signature itself; for an extra check, unpack the `.zxp`
-(it is a ZIP) and confirm: `LICENSE` and `NOTICE` present, **no**
-`.debug`, and the manifest carries the release version.
+The script checks `-Version` against the manifest, verifies the pinned
+SHA-256 of ZXPSignCmd, and produces `dist\NotesMaker-<version>.zxp`
+(gitignored), verifying the signature itself; for an extra check, unpack
+the `.zxp` (it is a ZIP) and confirm: `LICENSE` and `NOTICE` present,
+**no** `.debug`, and the manifest carries the release version.
 
 ## 4. Publish
 
 - [ ] Commit the release (`docs/`, `CHANGELOG.md`, version spots,
       screenshots if intended), e.g. `chore: release X.Y.Z`.
-- [ ] Tag: `git tag vX.Y.Z && git push origin main --tags`.
+- [ ] Tag (annotated): `git tag -a vX.Y.Z -m "X.Y.Z" && git push origin main --tags`.
+      Make sure the tag points at the release commit, not an earlier one.
 - [ ] GitHub Release: `gh release create vX.Y.Z dist\NotesMaker-X.Y.Z.zxp
       --title "X.Y.Z" --notes-file <notes>` with the notes taken from the
       matching CHANGELOG section.

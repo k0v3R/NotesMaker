@@ -10,7 +10,7 @@ opt out of.
   the panel (browse dialog, drag-and-drop, or typed path). Files are read
   and written through Premiere's embedded Node runtime on this machine.
   Plain-text extensions only (allow-list in [SPEC.md](SPEC.md) §3.1),
-  4 MB maximum, binary-looking content refused.
+  4 MB maximum on read and write, binary-looking content refused.
 - **Its own local state** (below), stored in the extension's CEP profile
   (`localStorage` for `com.notesmaker`) on this machine. It never leaves the
   machine: no sync, no upload.
