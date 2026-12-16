@@ -1,6 +1,6 @@
 # ADR-0001: Filesystem access through Premiere's embedded Node, with validated paths and dialog fallbacks
 
-Status: accepted (0.1.0) · Amended: Unreleased (Windows path hardening, timestamp stamps / external-change conflict, `execFile` launch) · Supersedes: none
+Status: accepted (0.1.0) · Amended: Unreleased (Windows path hardening, timestamp stamps / external-change conflict, `execFile` launch, CEP-native dialogs instead of ExtendScript dialogs) · Supersedes: none
 
 ## Context
 
@@ -35,11 +35,20 @@ exists.
   inside Premiere it is unreachable. Reads/writes carry a `{mtimeMs, size}`
   stamp used to detect external changes before overwriting (demo stamps
   are `null`).
-- **Native dialogs first, path sheet as fallback.** Open/Save-as try the
-  ExtendScript host dialog; cancelled = silent no-op, unavailable/errored
-  = a panel-internal path-entry sheet with sensible prefilled defaults.
+- **Native dialogs first, path sheet as fallback.** Open/Save-as use the
+  CEP-native dialogs (`window.cep.fs.showOpenDialogEx` /
+  `showSaveDialogEx`), which belong to the panel's own window and always
+  show above the host. The earlier route — ExtendScript
+  `File.openDialog` / `new File(name).saveDlg` over an async `evalScript`
+  bridge — produced dialogs owned by the host's main window (Premiere
+  sometimes left them under itself), and the bridge let every extra click
+  queue one more dialog in the host's ExtendScript engine, the dialogs
+  popping up one by one as each closed. The CEP dialogs are synchronous:
+  while one is open no panel code runs, so a second click cannot even be
+  delivered. Cancelled = silent no-op, unavailable/errored = a
+  panel-internal path-entry sheet with sensible prefilled defaults.
   The two-step protocol (`''` vs `null`) keeps "user said no" distinct
-  from "the host could not".
+  from "the dialog could not".
 - **Drag-and-drop** uses `file.path` when CEF provides it and otherwise
   explains itself instead of failing silently.
 - **Every path funnels through one validator** before any byte is read:
@@ -64,7 +73,7 @@ exists.
   recursive folder creation on save, open-in-default-app via
   `execFile('explorer.exe', [path])` — no shell, so cmd metacharacters and
   `%VARIABLE%` expansion cannot apply.
-- Host quirks degrade gracefully: a broken/missing ExtendScript dialog
+- Host quirks degrade gracefully: a broken/missing CEP dialog API
   becomes a path sheet, never a dead button.
 - The same UI is fully testable in Edge/Chrome against the demo backend
   (open/edit/save/recents/appearance all work; only native dialogs and

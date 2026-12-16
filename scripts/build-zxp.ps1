@@ -2,14 +2,11 @@
 # Uses ZXPSignCmd from Adobe-CEP/CEP-Resources (downloaded on first run,
 # verified against a pinned SHA-256 before it is ever executed).
 #
-# Usage:
-#   $env:NOTESMAKER_CERT_PASSWORD = '<password>'
-#   powershell -ExecutionPolicy Bypass -File scripts\build-zxp.ps1
-#   powershell -ExecutionPolicy Bypass -File scripts\build-zxp.ps1 -CertPassword '<password>'
+# Usage:  powershell -ExecutionPolicy Bypass -File scripts\build-zxp.ps1
 
 param(
-    [string]$Version = '0.2.9',
-    [string]$CertPassword = ''
+    [string]$Version = '0.3.0',
+    [string]$CertPassword = 'notesmaker-2026'
 )
 
 $ErrorActionPreference = 'Stop'
@@ -37,11 +34,6 @@ $panelNode = @($manifestXml.ExtensionManifest.ExtensionList.Extension) |
 $panelVersion = if ($panelNode) { [string]$panelNode.Version } else { '' }
 if ($bundleVersion -ne $Version -or $panelVersion -ne $Version) {
     throw "Manifest version (bundle $bundleVersion, panel $panelVersion) does not match -Version $Version."
-}
-
-if (-not $CertPassword) { $CertPassword = $env:NOTESMAKER_CERT_PASSWORD }
-if (-not $CertPassword) {
-    throw 'Set a certificate password with -CertPassword or the NOTESMAKER_CERT_PASSWORD environment variable.'
 }
 
 # 1. ZXPSignCmd (pinned to the commit that uploaded 4.1.103 — no moving master,

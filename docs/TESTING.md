@@ -23,9 +23,12 @@ order; §1–§4 are the core.
 ## 1. Open paths (R1)
 
 - [ ] **Open** (folder icon, bottom-left on the start page) shows the
-      Windows file dialog **listing supported text types only** (no
-      `.png`/`.docx`/`.exe` entries); picking a `.txt` opens it, showing
-      the file name in the doc bar
+      Windows file dialog **above the Premiere window**, listing
+      supported text types only (no `.png`/`.docx`/`.exe` entries);
+      picking a `.txt` opens it, showing the file name in the doc bar
+- [ ] While the open dialog is up, clicking **Open** (or anything else in
+      the panel) again does nothing — no stack of dialogs queues behind
+      the host; cancelling the dialog is a silent no-op
 - [ ] **Drag-and-drop** a text file onto the panel → it opens (if CEF does
       not expose `file.path`, the notice explains the Open alternative
       instead of failing silently)
@@ -76,10 +79,12 @@ order; §1–§4 are the core.
       opens and re-saves as UTF-16LE
 - [ ] The Windows-1251 file from §2 re-saves as **UTF-8** and the notice
       says so; the status tooltip no longer claims Windows-1251
-- [ ] **Save as…** shows the Windows save dialog with the name field
-      prefilled (**Untitled.txt** for a new note) and the type set to
-      **Text files (*.txt)** — not the name echoed into the type field;
-      saving to `Documents\NotesMaker\sub\deep.txt` creates the folders
+- [ ] **Save as…** shows the Windows save dialog **above the Premiere
+      window** with the name field prefilled (**Untitled.txt** for a new
+      note) and the type set to **Text files (*.txt)**; saving to
+      `Documents\NotesMaker\sub\deep.txt` creates the folders
+- [ ] Cancelling the Save-as dialog is a silent no-op — the buffer stays
+      dirty, nothing is written, no file appears
 - [ ] Save-as onto an **existing other file** asks Overwrite/Cancel;
       Cancel keeps both files intact; Save as onto the file's own path
       never prompts
@@ -211,8 +216,7 @@ Serve `com.notesmaker/` over any static server and open it in Chrome/Edge:
 - [ ] In DevTools console: `window.cep_node` exists and
       `cep_node.require('fs')` works (Premiere's embedded Node 12/15/17);
       no bare global `require` is used by the panel
-- [ ] `scripts\build-zxp.ps1` (with `NOTESMAKER_CERT_PASSWORD` or
-      `-CertPassword`) rejects a mismatched `-Version`, verifies the pinned
+- [ ] `scripts\build-zxp.ps1` rejects a mismatched `-Version`, verifies the pinned
       ZXPSignCmd SHA-256, produces `dist\NotesMaker-<version>.zxp`, passes
       the script's `-verify` check, leaves no staging folder behind, and
       unpacks as a valid ZIP with the same files (and **no** `.debug`)
@@ -267,16 +271,20 @@ changed PNGs.
   temp leftovers, awaited unlink before locked-target fallback),
   external-change/deletion conflict sheet (Cancel/Reload/Overwrite),
   save-race regressions (edits during an in-flight write, saving a new
-  document while an old write is in flight), sync backend throws,
-  `EvalScript error.` fallback, `exists` EACCES handling, and stale-open
-  discard.
-- What automation cannot cover: the native ExtendScript dialogs and
-  real-disk behavior inside Premiere — §0–§6 above remain the manual
+  document while an old write is in flight), sync backend throws, the
+  CEP dialog layer via a fake `window.cep.fs` (open pick/cancel, save-as
+  name preset + write, cancel keeps the buffer dirty, dialog errors and
+  a missing API fall back to the path sheet), `exists` EACCES handling,
+  and stale-open discard.
+- What automation cannot cover: the real native dialog on screen inside
+  Premiere — its z-order, filter display and platform cancel semantics
+  (the dialog layer itself is covered by the fake `window.cep.fs` in the
+  node suite) and real-disk behavior — §0–§6 above remain the manual
   host checklist, and §8 the in-host developer checks.
 
 ## 10. Matrix note
 
 The panel targets PPRO 14.4–current (CEP 10–12). If you have several
 Premiere versions available, repeat §1 and §3 on the oldest (2020) and the
-newest: the ExtendScript dialog and embedded-Node behaviors are the parts
+newest: the native dialog and embedded-Node behaviors are the parts
 most likely to differ.

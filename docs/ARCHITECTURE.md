@@ -31,9 +31,9 @@ Premiere Pro
 └── CEP runtime (CEF / Chromium + embedded Node)
     └── panel window  =  index.html
         ├── js/main.js        panel logic (vanilla ES2017)
-        ├── js/CSInterface.js Adobe's official API wrapper (theming, dialogs)
+        ├── js/CSInterface.js Adobe's official API wrapper (theming)
         ├── cep_node          embedded Node (fs/path/os/buffer/child_process)
-        └── ExtendScript      File.openDialog(filter) / new File(name).saveDlg(filter) (via evalScript)
+        └── window.cep.fs     native Open/Save dialogs owned by the panel window
 ```
 
 ## 2. Extension anatomy
@@ -92,16 +92,17 @@ Single vanilla ES2017 module, no dependencies. Areas:
 | Encoding/EOL | `decodeBytes()`/`encodeText()` — UTF-16LE/UTF-8 BOM, strict-UTF-8 → Windows-1251 fallback; LF-canonical editor text, original EOL restored on write |
 | Session | `current` — the open file's `{path, name, ext, savedContent, encodingKind, bom, eol, diskStamp, saving, pendingAfterSave}`; dirty = editor text ≠ saved snapshot; write/save state is per-document |
 | Files store | `getFiles/persistFiles/normalizeFiles` — `{path, name, pinned, openedAt}`; pinned first, most-recent rest, unpinned capped at 10; localStorage write failures surface once |
-| Save flows | `saveCurrent/writeCurrentTo/performWrite/startSaveAs/handleSaveAsTarget` — native `new File(name).saveDlg(prompt, filter)` first (name preset + `*.txt`-style type), path-sheet fallback, overwrite confirmation, external-change conflict sheet (§4) |
+| Save flows | `saveCurrent/writeCurrentTo/performWrite/startSaveAs/handleSaveAsTarget` — native CEP save dialog first (name preset + `*.txt`-style type), path-sheet fallback, overwrite confirmation, external-change conflict sheet (§4) |
 | Dirty guard | `guardUnsaved()` — one confirmation sheet for close/open/new; a cancelled Save-as abandons the queued switch |
 | Appearance | `applyAppearance()` — theme presets, Sans/Serif/Mono, font size 10–32, line spacing 1–3, [Word Wrap]/[Status Bar] toggles at the popover bottom, CSS vars on `#editor-wrap`; `applyWrap()`/`updateStatus()` render the toggles' effects |
 | Performance | `isDirty()` compares lengths first; `scheduleStatusUpdate()` debounces the O(file) status calculation for large buffers |
 | Theming | `applyHostTheme()` via CSInterface — uniform chrome, live on `ThemeColorChanged`; contrast-safe accent/dim/danger tones per dark/light host |
-| Host dialogs | `nativeOpenDialog/nativeSaveDialog` — ExtendScript `File.openDialog(prompt, filter)` (supported extensions only) and `new File(name).saveDlg(prompt, filter)` (name preset + type) via `evalScript` with escaped string literals, once-guarded callbacks and a timeout; protocol `''` = cancelled, `null` = unavailable (fallback, including the host's `"EvalScript error."` reply) |
+| Host dialogs | `nativeOpenDialog/nativeSaveDialog` — synchronous CEP dialogs `window.cep.fs.showOpenDialogEx(false, false, prompt, '', exts)` (supported extensions only) and `showSaveDialogEx(prompt, '', [ext], name)` (name preset + type), owned by the panel's own window so always above the host; protocol `''` = cancelled, `null` = unavailable (path-sheet fallback). While a dialog is open the panel thread is blocked — a click cannot queue a second dialog |
 | Release popover | `toggleReleasePop()` (start page only) + `openAuthor()`/`openReleases()` — two plain links (author profile, releases page) opened in the default browser via `cep.util.openURLInDefaultBrowser`; no update check, no network from the panel |
 
 `CSInterface.js` is Adobe's wrapper over the CEP runtime's `window.cep` /
-`window.__adobe_cep__` objects, used for theming and the native dialogs.
+`window.__adobe_cep__` objects, used for theming (the native dialogs read
+`window.cep.fs` directly).
 
 ## 3. The filesystem model (core design)
 
@@ -150,7 +151,7 @@ and the demo backend never think about `\r\n`.
 
 ```
 Save button
-  ├─ untitled ──────────────► startSaveAs ─► native File(name).saveDlg
+  ├─ untitled ──────────────► startSaveAs ─► native CEP save dialog
   │                                          └─ unavailable ─► path sheet
   │                                          └─ cancelled ───► abort (pending switch dropped)
   ├─ clean buffer ──────────► no-op (Save button disabled)
@@ -207,9 +208,8 @@ Two paths, both from the same source:
    run personal unsigned panels.
 2. **ZXP** — `scripts/build-zxp.ps1` validates `-Version` against
    `CSXS/manifest.xml`, downloads Adobe's ZXPSignCmd from a pinned commit
-   only after matching a pinned SHA-256 (cached in `%TEMP%`), requires the
-   certificate password from `-CertPassword` / `NOTESMAKER_CERT_PASSWORD`,
-   and signs a `%TEMP%` staging copy of `com.notesmaker/` (the `.debug`
+   only after matching a pinned SHA-256 (cached in `%TEMP%`), and signs a
+   `%TEMP%` staging copy of `com.notesmaker/` (the `.debug`
    file stays out of the package, and the signer's leftovers land in the
    staging copy, not the repository) into a `dist\NotesMaker-<version>.zxp`
    with a self-signed cert cached in `%TEMP%` for machines where debug
@@ -226,6 +226,10 @@ Two paths, both from the same source:
 - `fs.mkdir(..., {recursive:true})`, `fs.fsync`, `fs.rename`, `fs.open` and
   `fs.writeFile` with `flag: 'wx'` are supported by the embedded Node
   versions (12/15/17) this panel targets.
+- `window.cep.fs.showOpenDialogEx` / `showSaveDialogEx` are CEP ≥ 6 APIs
+  available in every targeted host. They are synchronous, so the panel
+  cannot react to anything while one is open — that blocking is what
+  keeps a second dialog from being queued.
 - Windows-shaped assumptions are explicit: backslash paths, drive letters,
   `Documents\NotesMaker` default folder, `explorer.exe` via `execFile` for
   the default editor. The panel code would run on macOS only after

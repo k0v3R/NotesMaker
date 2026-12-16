@@ -546,19 +546,91 @@ try {
   await ev(`document.getElementById('btn-close-doc').click()`);
   await sleep(150);
 
-  // ---- native evalScript error string falls back to the path sheet; script shape
-  await ev(`window.__evalScriptCalls = []; window.__adobe_cep__ = { evalScript: function (s, cb) { window.__evalScriptCalls.push(s); cb('EvalScript error.'); } };`);
+  // ---- CEP dialog layer (window.cep.fs): pick, cancel, error/missing -> path sheet
+  await ev(`(() => {
+    window.__openResult = { err: 0, data: [] };
+    window.__saveResult = { err: 0, data: '' };
+    window.__openArgs = null;
+    window.__saveArgs = null;
+    window.__cepErr = 0;   // nonzero = simulate a dialog API error
+    window.__installCepFs = function () {
+      window.cep = { fs: {
+        NO_ERROR: 0,
+        showOpenDialogEx: function (multi, chooseDir, title, initial, types) {
+          window.__openArgs = [multi, chooseDir, title, initial, types ? types.slice() : types];
+          return window.__cepErr ? { err: window.__cepErr } : window.__openResult;
+        },
+        showSaveDialogEx: function (title, initial, types, name) {
+          window.__saveArgs = [title, initial, types ? types.slice() : types, name];
+          return window.__cepErr ? { err: window.__cepErr } : window.__saveResult;
+        }
+      } };
+    };
+    window.__installCepFs();
+  })()`);
+  await ev(`__seedText('C:\\\\Users\\\\Test\\\\picked.txt', 'dialog picked\\n', false)`);
+  await ev(`window.__openResult = { err: 0, data: ['C:\\\\Users\\\\Test\\\\picked.txt'] }`);
+  await ev(`document.getElementById('btn-open').click()`);
+  await sleep(250);
+  check('CEP open dialog picks the file', (await ev(`document.getElementById('doc-title').textContent`)) === 'picked.txt');
+  const openArgs = await ev(`window.__openArgs`);
+  check('CEP open dialog: single file, empty start folder, supported extensions',
+    Array.isArray(openArgs) && openArgs[0] === false && openArgs[1] === false &&
+    openArgs[3] === '' && Array.isArray(openArgs[4]) &&
+    openArgs[4].indexOf('txt') !== -1 && openArgs[4].indexOf('md') !== -1 && openArgs[4].indexOf('srt') !== -1,
+    openArgs);
+  await ev(`document.getElementById('btn-close-doc').click()`);
+  await sleep(150);
+
+  await ev(`window.__openResult = { err: 0, data: [] }`);
+  await ev(`document.getElementById('btn-open').click()`);
+  await sleep(150);
+  check('CEP open dialog cancel is a silent no-op (no path sheet, stays home)',
+    await ev(`document.getElementById('modal-path').classList.contains('hidden') && !document.getElementById('home').classList.contains('hidden')`));
+
+  await ev(`window.__cepErr = 1`);
   await ev(`document.getElementById('btn-open').click()`);
   await sleep(200);
-  check('EvalScript error string falls back to the path sheet',
+  check('CEP dialog error falls back to the path sheet',
     await ev(`!document.getElementById('modal-path').classList.contains('hidden') && /Open a text file/.test(document.getElementById('path-modal-title').textContent)`));
-  const openScript = await ev(`window.__evalScriptCalls[0]`);
-  check('open script keeps the filter in a properly quoted ExtendScript string',
-    typeof openScript === 'string' && openScript.indexOf('File.openDialog("Open a text file","Text files:*.txt;') !== -1,
-    openScript && openScript.slice(0, 140));
   await ev(`document.getElementById('btn-path-cancel').click()`);
   await sleep(100);
-  await ev(`window.__adobe_cep__ = null`);
+  await ev(`window.__cepErr = 0`);
+
+  await ev(`delete window.cep`);
+  await ev(`document.getElementById('btn-open').click()`);
+  await sleep(200);
+  check('missing window.cep.fs falls back to the path sheet',
+    await ev(`!document.getElementById('modal-path').classList.contains('hidden')`));
+  await ev(`document.getElementById('btn-path-cancel').click()`);
+  await sleep(100);
+  await ev(`window.__installCepFs()`);
+
+  await ev(`document.getElementById('btn-new').click()`);
+  await sleep(150);
+  await ev(`(() => { const e = document.getElementById('editor'); e.value = 'via dialog'; e.dispatchEvent(new Event('input', {bubbles:true})); })()`);
+  await ev(`window.__saveResult = { err: 0, data: 'C:\\\\Users\\\\Test\\\\viadialog\\\\note.txt' }`);
+  await ev(`document.getElementById('btn-save').click()`);
+  await sleep(300);
+  const saveArgs = await ev(`window.__saveArgs`);
+  check('CEP save dialog presets Untitled.txt with a *.txt type',
+    Array.isArray(saveArgs) && saveArgs[3] === 'Untitled.txt' &&
+    Array.isArray(saveArgs[2]) && saveArgs[2][0] === 'txt', saveArgs);
+  check('CEP save dialog result writes the file',
+    (await ev(`document.getElementById('doc-title').textContent`)) === 'note.txt' &&
+    Buffer.from(await ev(`__getBytes('C:\\\\Users\\\\Test\\\\viadialog\\\\note.txt')`)).toString('utf8') === 'via dialog');
+  await ev(`(() => { const e = document.getElementById('editor'); e.value += '!'; e.dispatchEvent(new Event('input', {bubbles:true})); })()`);
+  await ev(`window.__saveResult = { err: 0, data: '' }`);
+  await ev(`document.getElementById('btn-saveas').click()`);
+  await sleep(250);
+  check('CEP save dialog cancel keeps the buffer dirty and the file untouched',
+    await ev(`!document.getElementById('dirty-dot').classList.contains('hidden')`) &&
+    Buffer.from(await ev(`__getBytes('C:\\\\Users\\\\Test\\\\viadialog\\\\note.txt')`)).toString('utf8') === 'via dialog');
+  await ev(`document.getElementById('btn-close-doc').click()`);
+  await sleep(150);
+  await ev(`document.getElementById('btn-confirm-discard').click()`);
+  await sleep(150);
+  await ev(`delete window.cep`);   // later tests exercise the path-sheet fallback again
 
   // ---- write beyond 4 MB is rejected before touching disk
   await ev(`__seedText('C:\\\\Users\\\\Test\\\\bigsave.txt', 'seed', false)`);

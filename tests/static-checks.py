@@ -102,10 +102,15 @@ check("no nullish coalescing (??)", "??" not in main_js,
       [ln for ln in main_js.splitlines() if "??" in ln][:2])
 check("notices auto-hide after 3000 ms",
       re.search(r"var NOTICE_TIMEOUT_MS = 3000;", main_js) is not None)
-check("open dialog carries a filter", "File.openDialog(" in main_js and "textFileFilter()" in main_js)
-check("open filter is one Text files entry with joined patterns",
-      "'Text files:' +" in main_js and "parts.push('Text files:*.'" not in main_js)
-check("save dialog presets the name via saveDlg", ".saveDlg(" in main_js and 'File.saveDialog("' not in main_js)
+check("dialogs go through the CEP fs API, not ExtendScript",
+      "showOpenDialogEx(" in main_js and "showSaveDialogEx(" in main_js
+      and "File.openDialog(" not in main_js and ".saveDlg(" not in main_js)
+check("open dialog is filtered to the supported extensions",
+      "TEXT_EXT_LIST.slice()" in main_js)
+check("save dialog presets the validated name with a *.txt type fallback",
+      "'Save as', '', [ext], safeName)" in main_js)
+check("dialog protocol checks NO_ERROR and unwraps array data",
+      "r.err !== fs.NO_ERROR" in main_js and "Array.isArray(r.data)" in main_js)
 css = (ext / "css" / "style.css").read_text(encoding="utf-8")
 check("scrollbar parts use the standard arrow cursor",
       re.search(r"::-webkit-scrollbar-thumb\s*\{[^}]*cursor:\s*default", css, re.S) is not None)

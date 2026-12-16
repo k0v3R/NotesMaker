@@ -8,7 +8,7 @@ Open, create, edit and save text files — scripts, shot lists, subtitle
 drafts, voiceover notes — right inside the editing UI, without switching
 windows.
 
-[![Version](https://img.shields.io/badge/version-0.2.9-2d8ceb?style=flat-square)](https://github.com/k0v3R/NotesMaker/releases)
+[![Version](https://img.shields.io/badge/version-0.3.0-2d8ceb?style=flat-square)](https://github.com/k0v3R/NotesMaker/releases)
 [![CI](https://github.com/k0v3R/NotesMaker/actions/workflows/ci.yml/badge.svg)](https://github.com/k0v3R/NotesMaker/actions/workflows/ci.yml)
 [![License](https://img.shields.io/badge/license-MIT-2d8ceb?style=flat-square)](LICENSE)
 [![Platform](https://img.shields.io/badge/platform-Windows-0078D4?style=flat-square)](docs/INSTALL.md)
@@ -124,11 +124,11 @@ keeps its own UI (start page, document bar, editor, controls) and does file
 access through Premiere's **embedded Node runtime** (`--enable-nodejs`,
 separate context — the panel only ever sees `window.cep_node`):
 
-- **Open** — the host's native file dialog via ExtendScript
-  (`File.openDialog`), falling back to a path-entry sheet; drag-and-drop
-  uses `file.path` when CEF provides it. Every path is validated
-  (plain-text extension, no stray characters, no Windows-unsafe path
-  shapes) before a single byte is read.
+- **Open** — the panel's own native file dialog (`window.cep.fs`), always
+  shown above the Premiere window, falling back to a path-entry sheet;
+  drag-and-drop uses `file.path` when CEF provides it. Every path is
+  validated (plain-text extension, no stray characters, no
+  Windows-unsafe path shapes) before a single byte is read.
 - **Read** — `fs.stat` (folder/size guards) + `fs.readFile` with a
   post-read size check, decoded as UTF-16LE / UTF-8 (BOM honored) /
   Windows-1251. Line endings are detected and restored on save.

@@ -1,6 +1,6 @@
 # Functional Specification — Notes Maker
 
-Version: 0.2.9 · Status: implemented · Panel ID: `com.notesmaker.panel`
+Version: 0.3.0 · Status: implemented · Panel ID: `com.notesmaker.panel`
 
 ## 1. Purpose
 
@@ -47,12 +47,14 @@ narrow: one file at a time, plain text only, explicit saving, no network.
 > of them (there is no sticky mode).
 
 ### 3.1 Opening files
-- **Browse** (folder button in the bottom bar on the start page) asks the
-  host for a file via ExtendScript `File.openDialog` (through
-  `CSInterface.evalScript`) with a filter listing every supported
-  extension — the dialog displays **supported text files only**. If the
-  host dialog is unavailable or errors, a path-entry sheet appears
-  instead. Cancelling the native dialog is a silent no-op.
+- **Browse** (folder button in the bottom bar on the start page) opens
+  the panel's own native dialog (`window.cep.fs.showOpenDialogEx`) with a
+  filter listing every supported extension — the dialog displays
+  **supported text files only** and always shows **above the Premiere
+  window**. If the dialog API is unavailable or errors, a path-entry
+  sheet appears instead. Cancelling the native dialog is a silent
+  no-op; while it is open the panel is blocked, so extra clicks cannot
+  queue more dialogs.
 - **Drag-and-drop** a file onto the panel uses `file.path` when CEF exposes
   it; when it does not, a notice explains the Open alternative.
 - The **path-entry sheet** accepts a full Windows path (a value wrapped in
@@ -115,11 +117,11 @@ narrow: one file at a time, plain text only, explicit saving, no network.
   it is disabled while the buffer is clean (an untitled note keeps Save
   enabled to start Save as). For an untitled note, Save goes
   through Save as.
-- **Save as…** asks the host via ExtendScript
-  `new File(name).saveDlg(prompt, filter)` — the instance form is what
-  presets the name field (`Untitled.txt` for new notes) while the filter
-  sets the type (`Text files:*.txt`; for an existing file, its own
-  extension). It falls back to a path-entry sheet with the suggested
+- **Save as…** opens the panel's own native dialog
+  (`window.cep.fs.showSaveDialogEx`) with the name field preset
+  (`Untitled.txt` for new notes; an existing file keeps its own name) and
+  the type set to that extension (`Text files:*.txt` by default). It
+  falls back to a path-entry sheet with the suggested
   full path prefilled. A missing
   extension is added as `.txt`. Parent folders are created recursively.
   Saving over an *existing different* file asks **Overwrite / Cancel**;

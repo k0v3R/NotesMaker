@@ -40,7 +40,8 @@ runner on every push. The suites need Node ≥ 22 and a local Edge/Chrome.)
 
 ## 3. Build
 
-Set `NOTESMAKER_CERT_PASSWORD` (or pass `-CertPassword`) and run:
+The build uses the documented default certificate password (a personal
+self-signed cert convenience, see [INSTALL.md](INSTALL.md)). Run:
 
 ```powershell
 powershell -ExecutionPolicy Bypass -File scripts\build-zxp.ps1

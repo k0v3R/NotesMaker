@@ -115,7 +115,11 @@ try {
     } catch (e) { /* not up yet */ }
     await sleep(300);
   }
-  const page = targets.find(t => t.type === 'page');
+  // A fresh Edge profile can open first-run pages (e.g.
+  // edge://sync-confirmation-dialog) as an extra "page" target before the
+  // panel — the panel is always the target served from our local http.
+  const page = targets.find(t => t.type === 'page' && t.url.startsWith('http://127.0.0.1:')) ||
+               targets.find(t => t.type === 'page');
   ws = new WebSocket(page.webSocketDebuggerUrl);
   await new Promise((res, rej) => { ws.onopen = res; ws.onerror = rej; });
   ws.onmessage = (m) => {

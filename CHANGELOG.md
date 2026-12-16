@@ -6,6 +6,32 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.3.0] - 2026-12-17
+
+### Fixed
+- Native Open/Save-as dialogs no longer open **behind the Premiere
+  window**: they are now the panel's own CEP dialogs
+  (`window.cep.fs.showOpenDialogEx` / `showSaveDialogEx`), owned by the
+  panel window and always shown above the host
+- Clicking Open/Save As repeatedly while a dialog is open used to queue
+  **one dialog per click** in the host's ExtendScript engine — they then
+  popped up one by one as each was closed; the CEP dialog is synchronous,
+  so extra clicks are simply not delivered while it is open
+- Test harness: a fresh Edge profile can open its sync-confirmation dialog as
+  an extra headless `page` target — the browser suite now picks the page
+  served from the local test server instead of the first `page` target
+
+### Changed
+- The build script returns to a **documented default certificate password**
+  for the personal self-signed cert (a build convenience, exactly as in the
+  sibling Effects Finder / Docs Viewer projects — it is not a user-data
+  secret). The `NOTESMAKER_CERT_PASSWORD` override is removed and the 0.2.9
+  requirement to pass a password is withdrawn; docs updated accordingly.
+- The dialog layer no longer uses ExtendScript at all (the `evalScript`
+  bridge, its 120 s timeout and the string escaping are gone;
+  `CSInterface` remains for theming only). The path-entry sheet stays
+  the fallback whenever the dialog API is unavailable.
+
 ## [0.2.9] - 2026-12-16
 
 ### Added

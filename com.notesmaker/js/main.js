@@ -25,7 +25,7 @@
 
   /* Footer tag button tooltip: keep in sync with the manifest bundle
      version — tests/static-checks.py enforces it. */
-  var CURRENT_VERSION = '0.2.9';
+  var CURRENT_VERSION = '0.3.0';
   var AUTHOR_URL = 'https://github.com/k0v3R';
   var RELEASES_URL = 'https://github.com/k0v3R/NotesMaker/releases';
 
@@ -144,7 +144,6 @@
   var storageWarned = false;     // localStorage failure notice shown once
   var statusTimer = null;        // debounced status refresh for large buffers
   var lastFocusedBeforeModal = null; // focus restored when a sheet closes
-  var EVAL_SCRIPT_TIMEOUT_MS = 120000;
   var STATUS_DEBOUNCE_CHARS = 128 * 1024;
 
   var appearance = normalizeAppearance(recall('appearance', null));
@@ -1272,48 +1271,21 @@
 
   // ------------------------------------------------------- native host dialogs
 
-  /* CSInterface + ExtendScript File dialogs (Premiere hosts the ExtendScript
-     engine). Callback protocol: '' = user cancelled, null = unavailable or
-     errored (caller falls back to the path modal), otherwise the fsName. */
-  function evalScript(script, cb) {
-    var cs = getCSInterface();
-    if (!cs) { cb(null); return; }
-    var settled = false;
-    var timer = setTimeout(function () {
-      if (settled) { return; }
-      settled = true;
-      cb(null);
-    }, EVAL_SCRIPT_TIMEOUT_MS);
-    function finish(result) {
-      if (settled) { return; }
-      settled = true;
-      clearTimeout(timer);
-      cb(typeof result === 'string' ? result : '');
-    }
-    try {
-      cs.evalScript(script, finish);
-    } catch (e) {
-      if (!settled) {
-        settled = true;
-        clearTimeout(timer);
-        cb(null);
-      }
-    }
-  }
-
-  function escapeForScriptString(s) {
-    return String(s || '')
-      .replace(/\\/g, '\\\\')
-      .replace(/"/g, '\\"')
-      .replace(/'/g, "\\'")
-      .replace(/\r/g, '\\r')
-      .replace(/\n/g, '\\n');
-  }
-
-  function nativeResult(result, cb) {
-    if (result === 'EvalScript error.') { cb(null); return; }
-    if (typeof result === 'string' && result.slice(0, 4) === 'ERR:') { cb(null); return; }
-    cb(result || '');
+  /* CEP-native dialogs (window.cep.fs) rather than ExtendScript File
+     dialogs. The ExtendScript dialogs belong to the host's main window,
+     which Premiere sometimes leaves under itself, and they ride an async
+     evalScript bridge — every extra click queued one more dialog in the
+     host's ExtendScript engine, the dialogs then popping up one by one
+     as each closed. The CEP dialogs belong to the panel's own window
+     (always above the host) and are synchronous: while one is open no
+     panel code runs, so a second click cannot even be delivered.
+     Callback protocol: '' = user cancelled, null = unavailable or errored
+     (caller falls back to the path modal), otherwise the path. */
+  function nativeResult(r, cb) {
+    var fs = window.cep && window.cep.fs;
+    if (!fs || !r || r.err !== fs.NO_ERROR) { cb(null); return; }
+    var data = Array.isArray(r.data) ? r.data[0] : r.data;
+    cb(data ? String(data) : '');
   }
 
   function safeNativeSaveName(defaultName) {
@@ -1322,52 +1294,25 @@
     return (parsed.ok && parsed.name) ? parsed.name : UNTITLED_FILE;
   }
 
-  /* Windows filter expression for the Open dialog: ONE description
-     followed by every supported pattern, semicolon-separated
-     ("Text files:*.txt;*.md;*.srt;…") — the dialog then shows a single
-     clean "Text files (*.txt;*.md;…)" entry covering supported files
-     only. (Repeating "Text files:" per extension would leak those words
-     into the pattern list — seen in Premiere as a mangled entry.) */
-  function textFileFilter() {
-    var patterns = [];
-    for (var i = 0; i < TEXT_EXT_LIST.length; i++) {
-      patterns.push('*.' + TEXT_EXT_LIST[i]);
-    }
-    return 'Text files:' + patterns.join(';');
-  }
-
-  /* Save dialog type entry for the suggested name's extension
-     (Untitled.txt defaults to *.txt). */
-  function saveDialogFilter(defaultName) {
-    var ext = extOf(defaultName);
-    if (!ext || !hasOwn(TEXT_EXTS, ext)) { ext = 'txt'; }
-    return 'Text files:*.' + ext;
-  }
-
   function nativeOpenDialog(cb) {
-    var script = '(function(){try{var f=File.openDialog("Open a text file","' +
-      escapeForScriptString(textFileFilter()) + '");' +
-      'if(!f||!f.fsName)return "";return f.fsName;}catch(e){return "ERR:"+e.message;}})()';
-    evalScript(script, function (result) {
-      if (result === null) { cb(null); return; }
-      nativeResult(result, cb);
-    });
+    var fs = window.cep && window.cep.fs;
+    if (!fs || typeof fs.showOpenDialogEx !== 'function') { cb(null); return; }
+    try {
+      var r = fs.showOpenDialogEx(false, false, 'Open a text file', '', TEXT_EXT_LIST.slice());
+      nativeResult(r, cb);
+    } catch (e) { cb(null); return; }
   }
 
   function nativeSaveDialog(defaultName, cb) {
-    // File.saveDialog(prompt, filter) takes a FILTER as its 2nd argument —
-    // passing a file name there puts it into the dialog's "type" field
-    // instead of the name field. The instance form saveDlg() is the one
-    // that presets the file name: new File(name).saveDlg(prompt, filter).
+    var fs = window.cep && window.cep.fs;
+    if (!fs || typeof fs.showSaveDialogEx !== 'function') { cb(null); return; }
     var safeName = safeNativeSaveName(defaultName);
-    var script = '(function(){try{var f=new File("' +
-      escapeForScriptString(safeName) + '");' +
-      'var r=f.saveDlg("Save as","' + escapeForScriptString(saveDialogFilter(safeName)) + '");' +
-      'if(!r||!r.fsName)return "";return r.fsName;}catch(e){return "ERR:"+e.message;}})()';
-    evalScript(script, function (result) {
-      if (result === null) { cb(null); return; }
-      nativeResult(result, cb);
-    });
+    var ext = extOf(safeName);
+    if (!ext || !hasOwn(TEXT_EXTS, ext)) { ext = 'txt'; }  // Untitled.txt defaults to *.txt
+    try {
+      var r = fs.showSaveDialogEx('Save as', '', [ext], safeName);
+      nativeResult(r, cb);
+    } catch (e) { cb(null); return; }
   }
 
   function showOpenPathModal() {
