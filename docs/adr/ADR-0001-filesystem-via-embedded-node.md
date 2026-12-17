@@ -1,6 +1,6 @@
 # ADR-0001: Filesystem access through Premiere's embedded Node, with validated paths and dialog fallbacks
 
-Status: accepted (0.1.0) · Amended: Unreleased (Windows path hardening, timestamp stamps / external-change conflict, `execFile` launch, CEP-native dialogs instead of ExtendScript dialogs) · Supersedes: none
+Status: accepted (0.1.0) · Amended: Unreleased (Windows path hardening, timestamp stamps / external-change conflict, `execFile` launch, CEP-native dialogs instead of ExtendScript dialogs, Chromium picker in front of the CEP open dialog) · Supersedes: none
 
 ## Context
 
@@ -35,20 +35,40 @@ exists.
   inside Premiere it is unreachable. Reads/writes carry a `{mtimeMs, size}`
   stamp used to detect external changes before overwriting (demo stamps
   are `null`).
-- **Native dialogs first, path sheet as fallback.** Open/Save-as use the
-  CEP-native dialogs (`window.cep.fs.showOpenDialogEx` /
-  `showSaveDialogEx`), which belong to the panel's own window and always
-  show above the host. The earlier route — ExtendScript
-  `File.openDialog` / `new File(name).saveDlg` over an async `evalScript`
-  bridge — produced dialogs owned by the host's main window (Premiere
-  sometimes left them under itself), and the bridge let every extra click
-  queue one more dialog in the host's ExtendScript engine, the dialogs
-  popping up one by one as each closed. The CEP dialogs are synchronous:
-  while one is open no panel code runs, so a second click cannot even be
-  delivered. Cancelled = silent no-op, unavailable/errored = a
-  panel-internal path-entry sheet with sensible prefilled defaults.
-  The two-step protocol (`''` vs `null`) keeps "user said no" distinct
-  from "the dialog could not".
+- **Chromium picker first for Open, then the CEP dialog, then the path
+  sheet.** On Windows the CEP open dialog (`showOpenDialogEx`) renders
+  the legacy Win32 window while the save dialog is modern, so Open is
+  served by Chromium's own picker — a hidden `<input type="file">`
+  that shows the same modern OS dialog family Save-as uses. Its
+  `accept` advertises a curated subset of the validator's allow-list
+  (`FILTER_EXT_LIST`); formats kept out of the filter stay openable
+  via the dialog's All Files entry, drag-and-drop, recents and the
+  path sheet. Chromium itself
+  labels the combined filter entry "Custom Files" (a built-in string
+  whenever `accept` holds several extensions), which the panel cannot
+  override. The chosen file's
+  absolute path comes from CEF's `File.path` (the same patch
+  drag-and-drop relies on); a runtime that does not expose it for picked
+  files is detected on the first pick (one notice) and every later Open
+  goes to the CEP dialog, whose Windows filter label is then a readable
+  comma-separated list over the same subset (`friendlyFilePrefix`).
+  Trade-offs: the picker's
+  title is "Open" rather than a custom one, and unlike the CEP dialogs
+  it is asynchronous — re-entry is blocked by focus tracking rather than
+  by the panel being blocked.
+- **Save-as and the Open fallback use the CEP dialogs**
+  (`window.cep.fs.showSaveDialogEx` / `showOpenDialogEx`), which belong
+  to the panel's own window and always show above the host. The earlier
+  route — ExtendScript `File.openDialog` / `new File(name).saveDlg` over
+  an async `evalScript` bridge — produced dialogs owned by the host's
+  main window (Premiere sometimes left them under itself), and the
+  bridge let every extra click queue one more dialog in the host's
+  ExtendScript engine, the dialogs popping up one by one as each closed.
+  The CEP dialogs are synchronous: while one is open no panel code runs,
+  so a second click cannot even be delivered. Cancelled = silent no-op,
+  unavailable/errored = a panel-internal path-entry sheet with sensible
+  prefilled defaults. The two-step protocol (`''` vs `null`) keeps "user
+  said no" distinct from "the dialog could not".
 - **Drag-and-drop** uses `file.path` when CEF provides it and otherwise
   explains itself instead of failing silently.
 - **Every path funnels through one validator** before any byte is read:
@@ -73,8 +93,9 @@ exists.
   recursive folder creation on save, open-in-default-app via
   `execFile('explorer.exe', [path])` — no shell, so cmd metacharacters and
   `%VARIABLE%` expansion cannot apply.
-- Host quirks degrade gracefully: a broken/missing CEP dialog API
-  becomes a path sheet, never a dead button.
+- Host quirks degrade gracefully: a broken/missing CEP dialog API becomes
+  a path sheet, never a dead button; a runtime without `File.path` on
+  picked files costs one notice, after which Open uses the CEP dialog.
 - The same UI is fully testable in Edge/Chrome against the demo backend
   (open/edit/save/recents/appearance all work; only native dialogs and
   real-disk paths are host-only) — which also means the panel can be

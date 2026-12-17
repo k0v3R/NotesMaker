@@ -33,7 +33,8 @@ Premiere Pro
         ├── js/main.js        panel logic (vanilla ES2017)
         ├── js/CSInterface.js Adobe's official API wrapper (theming)
         ├── cep_node          embedded Node (fs/path/os/buffer/child_process)
-        └── window.cep.fs     native Open/Save dialogs owned by the panel window
+        ├── file-picker        hidden <input type=file>: Chromium's OS Open dialog
+        └── window.cep.fs      native Save dialog + Open fallback (panel-owned window)
 ```
 
 ## 2. Extension anatomy
@@ -97,7 +98,7 @@ Single vanilla ES2017 module, no dependencies. Areas:
 | Appearance | `applyAppearance()` — theme presets, Sans/Serif/Mono, font size 10–32, line spacing 1–3, [Word Wrap]/[Status Bar] toggles at the popover bottom, CSS vars on `#editor-wrap`; `applyWrap()`/`updateStatus()` render the toggles' effects |
 | Performance | `isDirty()` compares lengths first; `scheduleStatusUpdate()` debounces the O(file) status calculation for large buffers |
 | Theming | `applyHostTheme()` via CSInterface — uniform chrome, live on `ThemeColorChanged`; contrast-safe accent/dim/danger tones per dark/light host |
-| Host dialogs | `nativeOpenDialog/nativeSaveDialog` — synchronous CEP dialogs `window.cep.fs.showOpenDialogEx(false, false, prompt, '', exts)` (supported extensions only) and `showSaveDialogEx(prompt, '', [ext], name)` (name preset + type), owned by the panel's own window so always above the host; protocol `''` = cancelled, `null` = unavailable (path-sheet fallback). While a dialog is open the panel thread is blocked — a click cannot queue a second dialog |
+| Host dialogs | `browseOpen` → Chromium picker (hidden `<input type="file">`, `accept` = `FILTER_EXT_LIST` — curated subset of `TEXT_EXT_LIST`; the modern OS dialog, async, absolute path via `File.path`, `pickerNoPath` latches after one failed pick; Chromium labels the combined entry "Custom Files" itself) → `nativeOpenDialog` (`window.cep.fs.showOpenDialogEx(false, false, 'Open a text file', '', exts, textFilterLabel())` — the Windows-legacy dialog with a readable comma-separated filter label over the same subset) → path sheet. Formats outside the subset stay openable via the picker's All Files entry, drag-and-drop, recents and the path sheet (validator unchanged). `nativeSaveDialog` — `showSaveDialogEx('Save as', '', [ext], name)` (name preset + type), unchanged. All are owned by the panel's own window so always above the host; protocol `''` = cancelled, `null` = unavailable (fallback). CEP dialogs are synchronous (panel blocked, a click cannot queue a second dialog); the picker blocks re-entry via `pickerOpen` + window focus |
 | Release popover | `toggleReleasePop()` (start page only) + `openAuthor()`/`openReleases()` — two plain links (author profile, releases page) opened in the default browser via `cep.util.openURLInDefaultBrowser`; no update check, no network from the panel |
 
 `CSInterface.js` is Adobe's wrapper over the CEP runtime's `window.cep` /
@@ -229,7 +230,11 @@ Two paths, both from the same source:
 - `window.cep.fs.showOpenDialogEx` / `showSaveDialogEx` are CEP ≥ 6 APIs
   available in every targeted host. They are synchronous, so the panel
   cannot react to anything while one is open — that blocking is what
-  keeps a second dialog from being queued.
+  keeps a second dialog from being queued. The Chromium picker used for
+  Open is asynchronous instead; `pickerOpen` plus the window focus event
+  play the same no-second-dialog role there, and `File.path` — the same
+  CEF patch drag-and-drop uses — is how it yields absolute paths
+  (a runtime without it latches to the CEP dialog after one notice).
 - Windows-shaped assumptions are explicit: backslash paths, drive letters,
   `Documents\NotesMaker` default folder, `explorer.exe` via `execFile` for
   the default editor. The panel code would run on macOS only after

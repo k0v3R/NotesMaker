@@ -5,7 +5,7 @@
   <meta http-equiv="Content-Security-Policy"
         content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'none'; base-uri 'none'; form-action 'none'">
   <title>Notes Maker</title>
-  <link rel="stylesheet" href="css/style.css?v=030">
+  <link rel="stylesheet" href="css/style.css?v=031">
 </head>
 <body>
   <div id="app">
@@ -81,6 +81,12 @@
       <button id="btn-open" type="button" title="Open a file…" aria-label="Open a file">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"/></svg>
       </button>
+      <!-- Hidden Chromium file picker behind Open: the modern OS dialog
+           (same Vista-style window as Save-as on Windows, unlike the legacy
+           one window.cep.fs shows for opening). accept is filled from
+           FILTER_EXT_LIST by main.js (curated subset; everything else the
+           panel opens stays pickable via the dialog's All Files entry). -->
+      <input id="file-picker" type="file" hidden aria-hidden="true" tabindex="-1">
       <button id="btn-save" type="button" title="Save" aria-label="Save">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2z"/><polyline points="17 21 17 13 7 13 7 21"/><polyline points="7 3 7 8 15 8"/></svg>
       </button>
@@ -146,6 +152,6 @@
 
   </div>
   <script src="js/CSInterface.js"></script>
-  <script src="js/main.js?v=030"></script>
+  <script src="js/main.js?v=031"></script>
 </body>
 </html>

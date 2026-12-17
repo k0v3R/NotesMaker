@@ -69,10 +69,37 @@ const check = (n, c, x) => { if (c) { passed++; console.log('  ok  ' + n); } els
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 async function openViaPathModal(p) {
   await ev(`document.getElementById('btn-open').click()`);
+  /* A plain browser is a runtime without File.path, so feed the picker a
+     pathless file once: the panel latches onto the CEP-dialog route
+     (pickerNoPath) and, with window.cep absent, that route falls straight
+     through to the path sheet this helper types into. Later calls find
+     files already set, skip this, and reach the sheet synchronously. */
+  await ev(`(() => {
+    const inp = document.getElementById('file-picker');
+    if (inp.files && inp.files.length === 0) {
+      const dt = new DataTransfer();
+      dt.items.add(new File([''], 'prime.txt'));
+      inp.files = dt.files;
+      inp.dispatchEvent(new Event('change'));
+    }
+  })()`);
   await sleep(150);
   await ev(`(() => { document.getElementById('path-input').value = ${JSON.stringify(p)}; })()`);
   await ev(`document.getElementById('btn-path-apply').click()`);
   await sleep(300);
+}
+
+/* Simulates the user choosing a file in the Chromium picker. The page's
+   File objects carry no .path unless the test installs a getter on
+   File.prototype — which is exactly the two runtime flavors under test. */
+async function pickPickerFile(name) {
+  await ev(`(() => {
+    const inp = document.getElementById('file-picker');
+    const dt = new DataTransfer();
+    dt.items.add(new File([''], ${JSON.stringify(name)}));
+    inp.files = dt.files;
+    inp.dispatchEvent(new Event('change'));
+  })()`);
 }
 let ws, seq = 0; const pending = new Map();
 function send(method, params = {}) {
@@ -546,7 +573,14 @@ try {
   await ev(`document.getElementById('btn-close-doc').click()`);
   await sleep(150);
 
-  // ---- CEP dialog layer (window.cep.fs): pick, cancel, error/missing -> path sheet
+  // ---- file picking: Chromium picker (primary) -> CEP dialog (fallback) -> path sheet
+  /* Fresh panel state: the path-sheet priming above latched pickerNoPath,
+     and the picker-first route needs it off. The node shim re-injects with
+     the page (addScriptToEvaluateOnNewDocument), the fake fs store starts
+     empty, and everything this section opens is seeded below. */
+  await send('Page.reload');
+  for (let i = 0; i < 40; i++) { if ((await ev('document.readyState').catch(() => null)) === 'complete') break; await sleep(250); }
+  await sleep(500);
   await ev(`(() => {
     window.__openResult = { err: 0, data: [] };
     window.__saveResult = { err: 0, data: '' };
@@ -556,8 +590,8 @@ try {
     window.__installCepFs = function () {
       window.cep = { fs: {
         NO_ERROR: 0,
-        showOpenDialogEx: function (multi, chooseDir, title, initial, types) {
-          window.__openArgs = [multi, chooseDir, title, initial, types ? types.slice() : types];
+        showOpenDialogEx: function (multi, chooseDir, title, initial, types, filterLabel) {
+          window.__openArgs = [multi, chooseDir, title, initial, types ? types.slice() : types, filterLabel];
           return window.__cepErr ? { err: window.__cepErr } : window.__openResult;
         },
         showSaveDialogEx: function (title, initial, types, name) {
@@ -568,20 +602,72 @@ try {
     };
     window.__installCepFs();
   })()`);
-  await ev(`__seedText('C:\\\\Users\\\\Test\\\\picked.txt', 'dialog picked\\n', false)`);
-  await ev(`window.__openResult = { err: 0, data: ['C:\\\\Users\\\\Test\\\\picked.txt'] }`);
+
+  // A. runtime with File.path: Open travels the Chromium picker alone
+  /* Wrapped to return null: bare Object.defineProperty returns the File
+     constructor, which CDP returnByValue cannot clone. */
+  await ev(`(() => { Object.defineProperty(File.prototype, 'path', { configurable: true, get: function () { return 'C:\\\\Users\\\\Test\\\\' + this.name; } }); return null; })()`);
+  await ev(`__seedText('C:\\\\Users\\\\Test\\\\picked.txt', 'via picker\\n', false)`);
   await ev(`document.getElementById('btn-open').click()`);
+  await pickPickerFile('picked.txt');
   await sleep(250);
-  check('CEP open dialog picks the file', (await ev(`document.getElementById('doc-title').textContent`)) === 'picked.txt');
-  const openArgs = await ev(`window.__openArgs`);
-  check('CEP open dialog: single file, empty start folder, supported extensions',
-    Array.isArray(openArgs) && openArgs[0] === false && openArgs[1] === false &&
-    openArgs[3] === '' && Array.isArray(openArgs[4]) &&
-    openArgs[4].indexOf('txt') !== -1 && openArgs[4].indexOf('md') !== -1 && openArgs[4].indexOf('srt') !== -1,
-    openArgs);
+  check('Chromium picker opens the picked file', (await ev(`document.getElementById('doc-title').textContent`)) === 'picked.txt');
+  const acceptAttr = await ev(`document.getElementById('file-picker').accept`);
+  check('picker accept advertises the curated subset only',
+    acceptAttr.indexOf('.txt') !== -1 && acceptAttr.indexOf('.md') !== -1 &&
+    acceptAttr.indexOf('.srt') !== -1 &&
+    acceptAttr.indexOf('.json') === -1 && acceptAttr.indexOf('.csv') === -1 &&
+    acceptAttr.indexOf('.yaml') === -1 && acceptAttr.indexOf('.cfg') === -1, acceptAttr);
+  check('picker route: the CEP dialog is not consulted', (await ev(`window.__openArgs`)) === null);
   await ev(`document.getElementById('btn-close-doc').click()`);
   await sleep(150);
 
+  // B. re-picking the same file still opens it (the picker value is reset)
+  await ev(`document.getElementById('btn-open').click()`);
+  await pickPickerFile('picked.txt');
+  await sleep(250);
+  check('re-picking the same file opens it again', (await ev(`document.getElementById('doc-title').textContent`)) === 'picked.txt');
+  await ev(`document.getElementById('btn-close-doc').click()`);
+  await sleep(150);
+
+  // C. runtime without File.path: one notice, then the CEP dialog takes over
+  await ev(`delete File.prototype.path`);
+  await ev(`window.__openResult = { err: 0, data: ['C:\\\\Users\\\\Test\\\\picked.txt'] }`);
+  await ev(`document.getElementById('btn-open').click()`);
+  await pickPickerFile('picked.txt');
+  await sleep(250);
+  const noPathNotice = await ev(`document.getElementById('notice').textContent`);
+  check('pick without File.path explains it once and falls back to the CEP dialog',
+    (await ev(`document.getElementById('doc-title').textContent`)) === 'picked.txt' &&
+    Array.isArray(await ev(`window.__openArgs`)) &&
+    /does not report picked file paths/.test(noPathNotice), noPathNotice);
+  const openArgs = await ev(`window.__openArgs`);
+  check('CEP open dialog: single file, empty start folder, advertised extensions',
+    Array.isArray(openArgs) && openArgs[0] === false && openArgs[1] === false &&
+    openArgs[3] === '' && Array.isArray(openArgs[4]) && openArgs[4].length === 5 &&
+    openArgs[4].indexOf('txt') !== -1 && openArgs[4].indexOf('srt') !== -1 &&
+    openArgs[4].indexOf('csv') === -1 && openArgs[4].indexOf('yaml') === -1 &&
+    openArgs[4].indexOf('cfg') === -1,
+    openArgs);
+  check('CEP open dialog filter label: named, comma-separated, curated',
+    typeof openArgs[5] === 'string' && /^Text files \(/.test(openArgs[5]) &&
+    openArgs[5].indexOf('*.txt') !== -1 && openArgs[5].indexOf(', ') !== -1 &&
+    openArgs[5].indexOf('*.srt)') !== -1 && openArgs[5].indexOf('*.cfg') === -1,
+    openArgs && openArgs[5]);
+  await ev(`document.getElementById('btn-close-doc').click()`);
+  await sleep(150);
+
+  // D. the failed pick is remembered: Open now skips the picker entirely
+  await ev(`window.__openArgs = null`);
+  await ev(`document.getElementById('btn-open').click()`);
+  await sleep(150);
+  check('remembered no-path runtime goes straight to the CEP dialog',
+    (await ev(`document.getElementById('doc-title').textContent`)) === 'picked.txt' &&
+    Array.isArray(await ev(`window.__openArgs`)));
+  await ev(`document.getElementById('btn-close-doc').click()`);
+  await sleep(150);
+
+  // E. CEP dialog itself: cancel, error, missing — as before
   await ev(`window.__openResult = { err: 0, data: [] }`);
   await ev(`document.getElementById('btn-open').click()`);
   await sleep(150);

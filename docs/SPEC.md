@@ -1,6 +1,6 @@
 # Functional Specification — Notes Maker
 
-Version: 0.3.0 · Status: implemented · Panel ID: `com.notesmaker.panel`
+Version: 0.3.1 · Status: implemented · Panel ID: `com.notesmaker.panel`
 
 ## 1. Purpose
 
@@ -48,13 +48,26 @@ narrow: one file at a time, plain text only, explicit saving, no network.
 
 ### 3.1 Opening files
 - **Browse** (folder button in the bottom bar on the start page) opens
-  the panel's own native dialog (`window.cep.fs.showOpenDialogEx`) with a
-  filter listing every supported extension — the dialog displays
-  **supported text files only** and always shows **above the Premiere
-  window**. If the dialog API is unavailable or errors, a path-entry
-  sheet appears instead. Cancelling the native dialog is a silent
-  no-op; while it is open the panel is blocked, so extra clicks cannot
-  queue more dialogs.
+  the Chromium file picker (a hidden `<input type="file">`) — on Windows
+  this is the same modern OS dialog Save-as shows, unlike the legacy
+  Win32 one `window.cep.fs.showOpenDialogEx` renders. Its `accept`
+  advertises a **curated subset** of the supported extensions (txt,
+  text, md, markdown, srt — `FILTER_EXT_LIST`); the rest remain fully
+  openable through the
+  dialog's own **All Files (*.*)** entry, drag-and-drop, recents and
+  the path sheet, with the validator unchanged. The combined filter
+  entry is labeled **“Custom Files”** by Chromium itself — a built-in
+  string when `accept` holds several extensions, not something the
+  panel can override. The picked file's path comes from CEF's
+  `File.path`; if the runtime does not expose it for picked files, the
+  panel notices once and falls back to the CEP dialog, whose readable
+  comma-separated filter label covers the same curated subset. Both the
+  picker and the CEP dialog are owned by the panel's own window, so
+  they always display **above the Premiere window**. If the dialog API
+  is also unavailable or errors, a path-entry sheet appears instead.
+  Cancelling either dialog is a silent no-op; while the CEP dialog is
+  open the panel is blocked, and the picker blocks re-entry via focus
+  tracking, so extra clicks cannot queue more dialogs.
 - **Drag-and-drop** a file onto the panel uses `file.path` when CEF exposes
   it; when it does not, a notice explains the Open alternative.
 - The **path-entry sheet** accepts a full Windows path (a value wrapped in
@@ -267,6 +280,7 @@ narrow: one file at a time, plain text only, explicit saving, no network.
 | Access denied / file in use / disk full on save | Notice with the reason (auto-hides after 3 s); buffer stays dirty |
 | Crash mid-write | The save is atomic (unique temp file + fsync + rename): the previous file contents survive |
 | Native dialog unavailable (dev browser / host quirk) | Path-entry sheet fallback with sensible defaults |
+| Runtime without `File.path` on picked files | One notice, then every Open uses the CEP dialog (readable comma-separated filter) |
 | User cancels native Save/Open dialog | Silent no-op; a queued switch (after Save) is abandoned, buffer stays dirty |
 | Unsaved buffer + close/open/new | Save / Discard / Cancel sheet; Cancel keeps everything |
 | localStorage unavailable | Panel works; a one-time notice says settings could not be saved; recents/appearance/wrap persistence disabled |

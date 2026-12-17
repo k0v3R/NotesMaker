@@ -105,12 +105,24 @@ check("notices auto-hide after 3000 ms",
 check("dialogs go through the CEP fs API, not ExtendScript",
       "showOpenDialogEx(" in main_js and "showSaveDialogEx(" in main_js
       and "File.openDialog(" not in main_js and ".saveDlg(" not in main_js)
-check("open dialog is filtered to the supported extensions",
-      "TEXT_EXT_LIST.slice()" in main_js)
+def _ext_array(name):
+    m = re.search(r'var ' + name + r' = \[(.*?)\];', main_js, re.S)
+    return [s.strip().strip("'\"") for s in m.group(1).split(',')] if m else []
+
+check("Open dialogs advertise a curated subset of the supported extensions",
+      "FILTER_EXT_LIST.slice()" in main_js
+      and bool(_ext_array('FILTER_EXT_LIST'))
+      and set(_ext_array('FILTER_EXT_LIST')) <= set(_ext_array('TEXT_EXT_LIST')),
+      sorted(set(_ext_array('FILTER_EXT_LIST')) - set(_ext_array('TEXT_EXT_LIST'))))
 check("save dialog presets the validated name with a *.txt type fallback",
       "'Save as', '', [ext], safeName)" in main_js)
 check("dialog protocol checks NO_ERROR and unwraps array data",
       "r.err !== fs.NO_ERROR" in main_js and "Array.isArray(r.data)" in main_js)
+check("Chromium picker wired behind Open (hidden input + change handler)",
+      'id="file-picker"' in index_html and 'type="file"' in index_html
+      and "onPickerChange" in main_js and "filePicker.accept = " in main_js)
+check("CEP open dialog passes a readable Windows filter label",
+      re.search(r"showOpenDialogEx\(.+textFilterLabel\(\)\)", main_js) is not None)
 css = (ext / "css" / "style.css").read_text(encoding="utf-8")
 check("scrollbar parts use the standard arrow cursor",
       re.search(r"::-webkit-scrollbar-thumb\s*\{[^}]*cursor:\s*default", css, re.S) is not None)

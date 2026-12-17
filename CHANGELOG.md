@@ -6,6 +6,27 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.3.1] - 2026-12-17
+
+### Added
+- **Modern Open dialog**: Open now goes through Chromium's own file
+  picker (a hidden `<input type="file">`), which on Windows shows the
+  same modern OS dialog as Save-as — the CEP open dialog it replaces
+  rendered the legacy Win32 window. The picked file's path comes from
+  CEF's `File.path`, the same patch drag-and-drop relies on; a runtime
+  that does not expose it for picked files is detected on the first
+  pick (one notice) and every later Open uses the CEP dialog below
+
+### Changed
+- The Open dialogs' filter advertises a **curated subset** of the
+  supported formats — txt, text, md, markdown, srt (`FILTER_EXT_LIST`);
+  the other supported extensions stay fully openable via the picker's
+  **All Files (*.*)** entry, drag-and-drop, recents and the path-entry
+  sheet (the validator is unchanged)
+- The fallback CEP open dialog now passes a `friendlyFilePrefix`, so its
+  Windows filter shows a readable **"Text files (*.txt, *.text, …)"**
+  label with commas instead of the raw run-on pattern list
+
 ## [0.3.0] - 2026-12-17
 
 ### Fixed

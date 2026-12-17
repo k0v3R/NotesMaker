@@ -25,7 +25,7 @@
 
   /* Footer tag button tooltip: keep in sync with the manifest bundle
      version — tests/static-checks.py enforces it. */
-  var CURRENT_VERSION = '0.3.0';
+  var CURRENT_VERSION = '0.3.1';
   var AUTHOR_URL = 'https://github.com/k0v3R';
   var RELEASES_URL = 'https://github.com/k0v3R/NotesMaker/releases';
 
@@ -54,8 +54,8 @@
 
   /* Plain-text extensions the panel will open/save (plus extension-less
      files, which text tools often produce). Everything else is rejected
-     before a single byte is read. The list also drives the native Open
-     dialog filter, so dialog and validator can never drift apart. */
+     before a single byte is read. This is the validator's full allow-list;
+     the Open dialogs advertise only FILTER_EXT_LIST below. */
   var TEXT_EXT_LIST = [
     'txt', 'text', 'md', 'markdown', 'log', 'srt', 'vtt', 'cue', 'ass',
     'csv', 'tsv', 'json', 'xml', 'html', 'htm', 'ini', 'cfg', 'conf',
@@ -63,6 +63,14 @@
   ];
   var TEXT_EXTS = { '': true };
   TEXT_EXT_LIST.forEach(function (ext) { TEXT_EXTS[ext] = true; });
+
+  /* What the Open dialogs' filters advertise — a subset of TEXT_EXT_LIST.
+     Formats kept out of the filter stay fully openable: the Chromium
+     picker always offers "All Files (*.*)", and drag-and-drop, recents
+     and the path sheet validate against the full list above. */
+  var FILTER_EXT_LIST = [
+    'txt', 'text', 'md', 'markdown', 'srt'
+  ];
 
   var RESERVED_WINDOWS_NAME = /^(con|prn|aux|nul|com[1-9]|lpt[1-9]|conin\$|conout\$)$/i;
 
@@ -88,6 +96,7 @@
   var appEl = document.getElementById('app');
   var btnNew = document.getElementById('btn-new');
   var btnOpen = document.getElementById('btn-open');
+  var filePicker = document.getElementById('file-picker');
   var btnSave = document.getElementById('btn-save');
   var btnSaveAs = document.getElementById('btn-saveas');
   var btnExternal = document.getElementById('btn-external');
@@ -1271,16 +1280,59 @@
 
   // ------------------------------------------------------- native host dialogs
 
-  /* CEP-native dialogs (window.cep.fs) rather than ExtendScript File
-     dialogs. The ExtendScript dialogs belong to the host's main window,
-     which Premiere sometimes leaves under itself, and they ride an async
-     evalScript bridge — every extra click queued one more dialog in the
-     host's ExtendScript engine, the dialogs then popping up one by one
-     as each closed. The CEP dialogs belong to the panel's own window
-     (always above the host) and are synchronous: while one is open no
-     panel code runs, so a second click cannot even be delivered.
-     Callback protocol: '' = user cancelled, null = unavailable or errored
-     (caller falls back to the path modal), otherwise the path. */
+  /* Open goes through Chromium's own file picker (the hidden
+     <input type="file"> in the toolbar): on Windows the CEP open dialog
+     (window.cep.fs.showOpenDialogEx) renders the legacy Win32 window while
+     the save dialog is modern, so the picker is what gives Open the same
+     modern OS dialog Save-as shows. The chosen file's absolute path comes
+     from CEP's File.path patch — the same property drag-and-drop relies
+     on; a runtime without it is detected on the first pick and every later
+     Open goes straight to the CEP dialog (pickerNoPath). The picker is
+     owned by the panel's own window, so it always sits above the host,
+     but unlike the CEP dialogs it is asynchronous: pickerOpen keeps a
+     second click from starting a second dialog, and the window focus
+     event ends a pick dismissed without a choice (cancel fires no change).
+
+     The CEP dialogs (window.cep.fs) remain for Save-as and as Open's
+     fallback, rather than ExtendScript File dialogs. The ExtendScript
+     dialogs belong to the host's main window, which Premiere sometimes
+     leaves under itself, and they ride an async evalScript bridge — every
+     extra click queued one more dialog in the host's ExtendScript engine,
+     the dialogs then popping up one by one as each closed. The CEP
+     dialogs belong to the panel's own window (always above the host) and
+     are synchronous: while one is open no panel code runs, so a second
+     click cannot even be delivered.
+     Callback protocol everywhere below: '' = user cancelled, null =
+     unavailable or errored (caller falls back), otherwise the path. */
+
+  var pickerOpen = false;     // a Chromium picker is up: browseOpen no-ops
+  var openPickerCb = null;   // who gets the pick result (cb protocol above)
+  var pickerNoPath = false;  // runtime exposes no File.path: skip the picker
+
+  function openPicker(cb) {
+    openPickerCb = cb;
+    filePicker.value = '';    // re-picking the same file must still fire change
+    pickerOpen = true;
+    filePicker.click();
+  }
+
+  function onPickerChange() {
+    pickerOpen = false;
+    var cb = openPickerCb;
+    openPickerCb = null;
+    if (!cb) { return; }                   // stale change, no open pending
+    var picked = filePicker.files && filePicker.files[0];
+    if (!picked) { cb(''); return; }       // nothing chosen: same as cancel
+    var path = (typeof picked.path === 'string' && picked.path) ? picked.path : null;
+    if (path === null) {
+      /* Remember before reporting, so exactly one broken pick ever
+         reaches the user. */
+      pickerNoPath = true;
+      showNotice('This Premiere build does not report picked file paths — using the built-in dialog instead.');
+    }
+    cb(path);                              // null = no path support: caller falls back
+  }
+
   function nativeResult(r, cb) {
     var fs = window.cep && window.cep.fs;
     if (!fs || !r || r.err !== fs.NO_ERROR) { cb(null); return; }
@@ -1294,11 +1346,20 @@
     return (parsed.ok && parsed.name) ? parsed.name : UNTITLED_FILE;
   }
 
+  /* showOpenDialogEx's 6th argument (friendlyFilePrefix, Windows-only) is
+     the whole string the dialog shows as the filter entry; without it
+     Windows glues the raw patterns into one long run-on line. Commas keep
+     it readable; FILTER_EXT_LIST (what the filter actually matches) stays
+     the single source of truth for the advertised set. */
+  function textFilterLabel() {
+    return 'Text files (' + FILTER_EXT_LIST.map(function (ext) { return '*.' + ext; }).join(', ') + ')';
+  }
+
   function nativeOpenDialog(cb) {
     var fs = window.cep && window.cep.fs;
     if (!fs || typeof fs.showOpenDialogEx !== 'function') { cb(null); return; }
     try {
-      var r = fs.showOpenDialogEx(false, false, 'Open a text file', '', TEXT_EXT_LIST.slice());
+      var r = fs.showOpenDialogEx(false, false, 'Open a text file', '', FILTER_EXT_LIST.slice(), textFilterLabel());
       nativeResult(r, cb);
     } catch (e) { cb(null); return; }
   }
@@ -1326,13 +1387,21 @@
     });
   }
 
+  /* Result of the CEP open dialog: '' = cancelled (silent), null =
+     unavailable (path sheet), otherwise the path. Shared by the picker's
+     fallback and the pickerNoPath route. */
+  function cepOpenResult(result) {
+    if (result === null) { showOpenPathModal(); return; }
+    if (result) { requestOpenPath(result, true); }
+  }
+
   function browseOpen() {
-    if (anyModalOpen()) { return; }
+    if (anyModalOpen() || pickerOpen) { return; }
     if (!IS_NODE) { showOpenPathModal(); return; }
-    nativeOpenDialog(function (result) {
-      if (result === null) { showOpenPathModal(); return; }
-      if (!result) { return; }
-      requestOpenPath(result, true);
+    if (pickerNoPath || !filePicker) { nativeOpenDialog(cepOpenResult); return; }
+    openPicker(function (result) {
+      if (result === null) { nativeOpenDialog(cepOpenResult); return; }  // no File.path: legacy dialog
+      if (result) { requestOpenPath(result, true); }
     });
   }
 
@@ -1895,6 +1964,14 @@
        itself; the popover toggles guard their opening.) */
     btnNew.addEventListener('click', function () { if (anyModalOpen()) { return; } requestNew(); });
     btnOpen.addEventListener('click', browseOpen);
+
+    /* The Chromium picker behind Open: accept advertises FILTER_EXT_LIST —
+       the same curated subset the CEP dialog's filter shows. Chromium
+       labels the combined entry "Custom Files" itself (a built-in string
+       when accept holds several extensions); removed formats stay
+       pickable through the dialog's own "All Files (*.*)" entry. */
+    filePicker.accept = FILTER_EXT_LIST.map(function (ext) { return '.' + ext; }).join(',');
+    filePicker.addEventListener('change', onPickerChange);
     btnRelease.addEventListener('click', function (event) {
       event.stopPropagation();
       toggleReleasePop();
@@ -1999,6 +2076,11 @@
         showNotice('Drag-and-drop cannot resolve this file’s path here — use Open (bottom left) instead.', true);
       }
     });
+
+    /* Dismissing the OS picker without a choice fires no change event;
+       regaining window focus ends that pick. A late change carrying a
+       completed choice is still honored (onPickerChange reads it). */
+    window.addEventListener('focus', function () { pickerOpen = false; });
 
     // Re-apply host palette when Premiere's appearance changes live.
     try {
